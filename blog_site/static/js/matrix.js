@@ -27,6 +27,13 @@
     // rows per frame at 60fps: whole rows keep the trail a stack of glyphs rather
     // than a smear
     const SPEED = 0.42;
+    // trail length in rows. The trail is state, not residue: each column keeps
+    // its last TRAIL glyphs and the frame is cleared and redrawn from them.
+    const TRAIL = 9;
+
+    function pick() {
+        return GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    }
 
     const narrow = () => window.innerWidth < 640;
 
@@ -47,19 +54,17 @@
         // reads as a loading artefact, not as rain
         drops = Array.from({ length: count }, () => {
             const y = Math.random() * (canvas.height / cell);
-            return { y, row: Math.floor(y) };
+            return { y, row: Math.floor(y), glyphs: Array.from({ length: TRAIL }, pick) };
         });
         ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
 
     function step(ratio) {
-        // fade existing glyphs toward transparency instead of painting black over
-        // them: the layer is transparent, so a black fill would build a haze
-        // across the whole viewport and swallow the red
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.3, 0.1 * ratio)})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.globalCompositeOperation = "source-over";
+        // Clear and redraw every frame. Fading with destination-out only ever
+        // approaches transparent, so old glyphs lingered as faint grey ghosts and
+        // piled up along the whole band. Derived from state, they simply cease to
+        // exist once they fall off the end of the trail.
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
         // CJK-capable families first: katakana in a pure monospace stack tofus
         ctx.font = `${cell}px "Noto Sans JP", "Hiragino Kaku Gothic ProN", ui-monospace, monospace`;
 
@@ -67,22 +72,37 @@
             const drop = drops[i];
             drop.y += SPEED * ratio;
             const row = Math.floor(drop.y);
-            // paint a row once, when the drop enters it. Fractional y repainted the
-            // same cell several times per row and that overdraw is what greyed the
-            // glyphs: stacking low-alpha colour turns red into mud, never red.
-            if (row === drop.row) continue;
-            drop.row = row;
 
-            const gy = row * cell;
-            const depth = Math.max(0, 1 - gy / canvas.height);
-            // the head is drawn near-opaque and lighter; contrast comes from the
-            // glyph being red instead of grey, not from the layer getting bigger
-            ctx.fillStyle = `rgba(255, 74, 74, ${0.8 + 0.2 * depth})`;
-            ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * cell, gy);
+            if (row !== drop.row) {
+                drop.row = row;
+                drop.glyphs.pop();
+                drop.glyphs.unshift(pick());
+            }
 
-            if (gy > canvas.height && Math.random() > 0.97) {
-                drop.y = 0;
-                drop.row = -1;
+            const headY = row * cell;
+            if (headY - TRAIL * cell > canvas.height) {
+                if (Math.random() > 0.97) {
+                    drop.y = -TRAIL;
+                    drop.row = Math.floor(drop.y);
+                    drop.glyphs = Array.from({ length: TRAIL }, pick);
+                }
+                continue;
+            }
+
+            const depth = Math.min(1, Math.max(0.55, 1 - headY / canvas.height + 0.55));
+            for (let k = 0; k < TRAIL; k++) {
+                const y = headY - k * cell;
+                if (y < -cell) break;
+                const shade = 1 - k / TRAIL;
+                const fade = shade * shade;
+                // the tail dies at 7% rather than being drawn almost-invisible:
+                // those nearly-black glyphs were the grey that piled up
+                if (k > 0 && fade * depth < 0.07) break;
+                ctx.fillStyle =
+                    k === 0
+                        ? `rgba(255, 92, 92, ${0.95 * depth})`
+                        : `rgba(232, 46, 46, ${(0.7 * fade * depth).toFixed(3)})`;
+                ctx.fillText(drop.glyphs[k], i * cell, y);
             }
         }
     }
@@ -96,7 +116,10 @@
         // compare against the last frame we actually drew, not the previous tick —
         // tick-to-tick is ~16ms, so that comparison never clears a 33ms floor
         const gap = now - lastDraw;
-        if (narrow() && gap < 33) return;
+        // 30fps everywhere: the trail is redrawn from scratch each frame, and
+        // falling text does not need 60. The step is time-scaled, so the drops
+        // fall at the same speed either way.
+        if (gap < 33) return;
         lastDraw = now;
         // a phone holds at ~30fps; the increment is time-scaled so it looks the same
         step(Math.min(3, (gap || 16.7) / 16.7));
