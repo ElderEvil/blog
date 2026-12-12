@@ -10,10 +10,10 @@
         sizes="(max-width: 640px) 100vw, 800px"
         width="{{ img_800.width }}"
         height="{{ img_800.height }}"
-        alt="{{ img_800.alt }}"
+        alt="{{ value.description|default:value.title }}"
         loading="lazy"
     />
-    {% if value.title %}
-        <figcaption>{{ value.title }}</figcaption>
+    {% if value.description %}
+        <figcaption>{{ value.description }}</figcaption>
     {% endif %}
 </figure>
