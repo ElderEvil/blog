@@ -111,17 +111,28 @@ jobs:
 
       - name: Smoke test the public site
         run: |
-          set -euo pipefail
-          for path in / /sitemap.xml /robots.txt /feed/; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors "$SITE_URL$path")
-            echo "$path -> $code"
-            if [ "$code" != "200" ]; then
-              echo "::error::$SITE_URL$path returned $code"
+          # `set -e` used to abort on a non-zero curl exit before the echo, so a
+          # failed request left no reason in the log — just "exit code 23".
+          # capture the exit status and stderr, print both, then decide.
+          curl --version | head -1
+          for path in / /sitemap.xml /robots.txt /feed/ /admin/login/; do
+            body=$(mktemp)
+            set +e
+            code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 \
+              --retry 5 --retry-delay 3 --retry-all-errors "$SITE_URL$path" 2>/tmp/curl.err)
+            status=$?
+            set -e
+            echo "$path -> ${code:-none} (curl exit $status)"
+            if [ "$status" -ne 0 ] || [ "$code" != "200" ]; then
+              echo "::error::$SITE_URL$path failed: curl exit $status, http '${code:-none}'"
+              echo "--- curl stderr ---"
+              cat /tmp/curl.err || true
+              echo "--- first bytes of the body ---"
+              head -c 400 "$body" || true
               exit 1
             fi
+            rm -f "$body"
           done
-          LIVE=$(curl -sS "$SITE_URL/admin/login/" -o /dev/null -w '%{http_code}')
-          echo "/admin/login/ -> $LIVE (200 expected)"
 
       - name: Report what is running
         run: |
