@@ -301,13 +301,19 @@ body {
 }
 
 .wrap {
-    /* deliberately transparent: the rain layer behind this box shows through the
-       masthead and the gutters, and only the reading surface masks it */
     position: relative;
     z-index: 1;
     width: min(calc(100% - 1.5rem), var(--measure));
     margin-inline: auto;
     padding-inline: var(--gutter);
+}
+
+@media (min-width: 1081px) {
+    /* desktop: the column is opaque, so the rain stays a margin detail at the
+       edges of the screen and never washes across the header */
+    .wrap {
+        background: var(--bg);
+    }
 }
 
 a {
@@ -352,7 +358,7 @@ a:hover {
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
-    padding: 3rem 0 1.25rem;
+    padding: 2.25rem 0 1.1rem;
     border-bottom: 1px solid var(--border);
     margin-bottom: 2.5rem;
 }
@@ -931,7 +937,26 @@ pre code {
     height: 100vh;
     pointer-events: none;
     z-index: 0;
-    opacity: 0.85;
+    opacity: 0.55;
+}
+
+@media (min-width: 1081px) {
+    /* outer bands only, with a quiet gap before the column: the composition the
+       two pinned canvases used to give, without pinning anything */
+    .matrix-canvas {
+        -webkit-mask-image: linear-gradient(
+            90deg,
+            #000 0 200px,
+            transparent 200px calc(100% - 200px),
+            #000 calc(100% - 200px)
+        );
+        mask-image: linear-gradient(
+            90deg,
+            #000 0 200px,
+            transparent 200px calc(100% - 200px),
+            #000 calc(100% - 200px)
+        );
+    }
 }
 
 .matrix-toggle {

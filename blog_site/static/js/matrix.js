@@ -58,8 +58,8 @@
 
         for (let i = 0; i < drops.length; i++) {
             const y = drops[i] * cell;
-            const alpha = Math.min(0.85, Math.max(0.3, (1 - y / canvas.height) * 0.85));
-            ctx.fillStyle = `rgba(196, 38, 38, ${alpha})`;
+            const alpha = Math.min(0.45, Math.max(0.08, (1 - y / canvas.height) * 0.45));
+            ctx.fillStyle = `rgba(176, 34, 34, ${alpha})`;
             ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * cell, y);
 
             if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
