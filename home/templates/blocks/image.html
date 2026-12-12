@@ -1,6 +1,6 @@
 {% load wagtailimages_tags %}
 
-<figure>
+<figure{% if value.height > value.width %} class="figure--portrait"{% endif %}>
     {% image value width-320 as img_320 %}
     {% image value width-640 as img_640 %}
     {% image value width-800 as img_800 %}
