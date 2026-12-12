@@ -4,8 +4,13 @@ metadata:
   name: blog
   namespace: blog
   annotations:
+    # cert-manager issues blog-tls. The cluster also has a Traefik letsencrypt
+    # certresolver, but every other ingress on this box uses cert-manager.
+    cert-manager.io/cluster-issuer: letsencrypt
+    # redirect-https deliberately lives on blog-http-redirect: a TLS router
+    # cannot answer a plain http request, so it cannot perform the redirect.
+    traefik.ingress.kubernetes.io/router.middlewares: default-secure-headers@kubernetescrd
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.tls.certresolver: "letsencrypt"
 spec:
   ingressClassName: traefik
   rules:
@@ -22,3 +27,4 @@ spec:
   tls:
     - hosts:
         - blog.evillab.tech
+      secretName: blog-tls

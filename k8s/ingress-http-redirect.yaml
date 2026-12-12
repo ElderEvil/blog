@@ -1,0 +1,25 @@
+# Plain http is otherwise a Traefik 404 on this cluster: every ingress carries a
+# tls: block, and a TLS router will not serve an http request, so the
+# redirect-https middleware never runs. This ingress has no tls: block on
+# purpose — it exists solely to answer http with a 301.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blog-http-redirect
+  namespace: blog
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: "web"
+    traefik.ingress.kubernetes.io/router.middlewares: default-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: blog.evillab.tech
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: blog
+                port:
+                  number: 80
