@@ -18,9 +18,24 @@
                 <span class="meta__author">{{ page.author }}</span>
                 <span class="meta__sep">·</span>
                 <span>{{ page.reading_time }} min</span>
+                {% if page.series %}
+                    <span class="meta__sep">·</span>
+                    <span class="meta__series">{{ page.series.name }}</span>
+                {% endif %}
             </div>
             {% if page.intro %}<p class="lede">{{ page.intro }}</p>{% endif %}
         </header>
+
+        {% if page.toc|length >= 3 %}
+            <nav class="toc" aria-label="On this page">
+                <h2 class="toc__title">On this page</h2>
+                <ul class="toc__list">
+                    {% for entry in page.toc %}
+                        <li class="toc__item"><a href="#{{ entry.slug }}">{{ entry.text }}</a></li>
+                    {% endfor %}
+                </ul>
+            </nav>
+        {% endif %}
 
         <div class="prose">
             {% for block in page.body %}
@@ -28,6 +43,25 @@
             {% endfor %}
         </div>
     </article>
+
+    {% with previous=page.previous_in_series next=page.next_in_series %}
+        {% if previous or next %}
+            <nav class="series-nav" aria-label="More in this series">
+                {% if previous %}
+                    <a class="series-nav__link" href="{% pageurl previous %}">
+                        <span class="series-nav__label">← Previous in series</span>
+                        <span class="series-nav__title">{{ previous.title }}</span>
+                    </a>
+                {% endif %}
+                {% if next %}
+                    <a class="series-nav__link" href="{% pageurl next %}">
+                        <span class="series-nav__label">Next in series →</span>
+                        <span class="series-nav__title">{{ next.title }}</span>
+                    </a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% endwith %}
 
     <p><a href="{{ page.get_parent.url }}">← All posts</a></p>
 {% endblock %}

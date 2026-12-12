@@ -1,13 +1,18 @@
 import json
 import re
+import tempfile
+from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image as PILImage
+from wagtail.images import get_image_model
 from wagtail.models import Page, Site
 
-from home.models import BlogPage, HomePage
+from home.models import BlogPage, HomePage, Series
 
 
 class SiteFixtureMixin:
@@ -114,3 +119,196 @@ class HeadMetaTests(SiteFixtureMixin, TestCase):
             )
         self.assertIn(".masthead {", css)
         self.assertIn(".article__header {", css)
+
+
+class SeriesNavigationTests(SiteFixtureMixin, TestCase):
+    """Neighbours come off one ordering; assertions walk it from both ends."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.series = Series.objects.create(name="Reading", slug="reading")
+        # created out of date order on purpose: sorting must not follow pk
+        cls.second = cls._series_post("Part Two", "part-two", "2026-02-01")
+        cls.first = cls._series_post("Part One", "part-one", "2026-01-01")
+        cls.third = cls._series_post("Part Three", "part-three", "2026-03-01")
+
+    @classmethod
+    def _series_post(cls, title, slug, date):
+        post = BlogPage(
+            title=title,
+            slug=slug,
+            date=date,
+            intro="One part of a run.",
+            author="Nyx",
+            series=cls.series,
+        )
+        cls.home.add_child(instance=post)
+        post.save_revision().publish()
+        return post
+
+    def test_previous_and_next_follow_the_date_order(self):
+        self.assertIsNone(self.first.previous_in_series)
+        self.assertEqual(self.first.next_in_series.pk, self.second.pk)
+        self.assertEqual(self.second.previous_in_series.pk, self.first.pk)
+        self.assertEqual(self.second.next_in_series.pk, self.third.pk)
+        self.assertEqual(self.third.previous_in_series.pk, self.second.pk)
+        self.assertIsNone(self.third.next_in_series)
+
+    def test_series_posts_covers_the_whole_run(self):
+        self.assertEqual(
+            [post.pk for post in self.first.series_posts],
+            [self.first.pk, self.second.pk, self.third.pk],
+        )
+
+    def test_post_without_a_series_has_no_neighbours(self):
+        self.assertIsNone(self.post.series_id)
+        self.assertIsNone(self.post.previous_in_series)
+        self.assertIsNone(self.post.next_in_series)
+        self.assertEqual(list(self.post.series_posts), [])
+
+    def test_page_shows_the_series_and_its_neighbours(self):
+        body = self.client.get(self.second.url).content.decode()
+        self.assertIn('<span class="meta__series">Reading</span>', body)
+        self.assertIn('aria-label="More in this series"', body)
+        self.assertIn(f'href="{self.first.url}"', body)
+        self.assertIn(f'href="{self.third.url}"', body)
+        self.assertIn("← Previous in series", body)
+        self.assertIn("Next in series →", body)
+
+
+class TableOfContentsTests(SiteFixtureMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.page = BlogPage(
+            title="Three Rooms",
+            slug="three-rooms",
+            date="2026-02-02",
+            intro="A post with a shape.",
+            author="Nyx",
+            body=json.dumps(
+                [
+                    {"type": "heading", "value": "The room", "id": "h1"},
+                    {"type": "paragraph", "value": "<p>Prose.</p>", "id": "p1"},
+                    {"type": "heading", "value": "A detour & return", "id": "h2"},
+                    {"type": "heading", "value": "The end", "id": "h3"},
+                ]
+            ),
+        )
+        cls.home.add_child(instance=cls.page)
+        cls.page.save_revision().publish()
+
+    def test_toc_lists_headings_in_document_order(self):
+        self.assertEqual(
+            self.page.toc,
+            [
+                {"slug": "the-room", "text": "The room"},
+                {"slug": "a-detour-return", "text": "A detour & return"},
+                {"slug": "the-end", "text": "The end"},
+            ],
+        )
+
+    def test_toc_slugs_are_the_ids_the_heading_block_renders(self):
+        """The nav is useless if it links to ids the heading template never emits."""
+        body = self.client.get(self.page.url).content.decode()
+        for entry in self.page.toc:
+            self.assertIn(f'id="{entry["slug"]}"', body)
+
+    def test_toc_nav_renders_with_three_or_more_headings(self):
+        body = self.client.get(self.page.url).content.decode()
+        self.assertIn('<nav class="toc" aria-label="On this page">', body)
+        self.assertIn('href="#the-room"', body)
+
+
+class RichBlockTests(SiteFixtureMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.page = BlogPage(
+            title="Quotes and Warnings",
+            slug="quotes-and-warnings",
+            date="2026-02-03",
+            intro="Two new blocks.",
+            author="Nyx",
+            body=json.dumps(
+                [
+                    {
+                        "type": "quote",
+                        "value": {"quote": "Vaults breathe.", "attribution": "Nyx"},
+                        "id": "q1",
+                    },
+                    {"type": "callout", "value": "<p>Mind the seals.</p>", "id": "c1"},
+                ]
+            ),
+        )
+        cls.home.add_child(instance=cls.page)
+        cls.page.save_revision().publish()
+
+    def test_quote_and_callout_render_their_templates(self):
+        body = self.client.get(self.page.url).content.decode()
+        self.assertIn('<blockquote class="quote">', body)
+        self.assertIn("Vaults breathe.", body)
+        self.assertIn('<cite class="quote__cite">Nyx</cite>', body)
+        self.assertIn('<aside class="callout">', body)
+        self.assertIn("Mind the seals.", body)
+
+
+class StructuredImageTests(SiteFixtureMixin, TestCase):
+    """The Share card and the structured data must describe the same crop."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.media_root = tempfile.TemporaryDirectory()
+        cls.storage_override = override_settings(
+            MEDIA_ROOT=cls.media_root.name,
+            MEDIA_URL="/media/",
+            STORAGES={
+                "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+                "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+            },
+        )
+        cls.storage_override.enable()
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cls.storage_override.disable()
+        cls.media_root.cleanup()
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        buffer = BytesIO()
+        PILImage.new("RGB", (1600, 900), "black").save(buffer, format="PNG")
+        image = get_image_model()(title="Lead")
+        image.file.save(
+            "lead.png",
+            SimpleUploadedFile("lead.png", buffer.getvalue(), content_type="image/png"),
+            save=True,
+        )
+        cls.image = image
+        cls.page = BlogPage(
+            title="With a Lead Image",
+            slug="with-a-lead-image",
+            date="2026-02-04",
+            intro="One picture.",
+            author="Nyx",
+            body=json.dumps(
+                [
+                    {"type": "image", "value": image.pk, "id": "i1"},
+                    {"type": "paragraph", "value": "<p>After the picture.</p>", "id": "p1"},
+                ]
+            ),
+        )
+        cls.home.add_child(instance=cls.page)
+        cls.page.save_revision().publish()
+
+    def test_json_ld_image_is_the_fill_rendition(self):
+        article = self.page.json_ld["@graph"][0]
+        expected = self.image.get_rendition("fill-1200x630").full_url
+        self.assertEqual(article["image"], expected)
+        self.assertIn("fill-1200x630", article["image"])
+        body_image = self.page.specific.og_image
+        self.assertEqual(article["image"], body_image.get_rendition("fill-1200x630").full_url)
