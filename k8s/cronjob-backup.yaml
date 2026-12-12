@@ -136,7 +136,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: backup
-              image: elerevil/blog:0.5.0
+              image: ghcr.io/elderevil/blog:0.8.0
               imagePullPolicy: IfNotPresent
               command: ["python3", "/opt/backup.py"]
               envFrom:

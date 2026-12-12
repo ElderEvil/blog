@@ -75,10 +75,10 @@ Three GitHub Actions workflows, the same shape as falloutProject but smaller.
 | Workflow | Trigger | Does |
 |---|---|---|
 | `ci.yml` | every push and PR | ruff, `manage.py check`, migration drift, `collectstatic`, tests, image build (no push) |
-| `build.yml` | tag `vX.Y.Z` | builds and pushes `elerevil/blog:<tag>` + `:latest`; fails if the tag and `pyproject.toml` disagree |
+| `build.yml` | tag `vX.Y.Z` | builds and pushes `ghcr.io/elderevil/blog:<tag>` + `:latest` with the workflow's `GITHUB_TOKEN`; fails if the tag and `pyproject.toml` disagree |
 | `deploy.yml` | manual dispatch with `image_tag` | verifies the image exists, `kubectl set image` over SSH, rollout status, optional migration, then smoke-tests `/`, `/sitemap.xml`, `/robots.txt`, `/feed/` and rolls back on failure |
 
-Required repository secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HETZNER_HOST`, `HETZNER_USER`, `HETZNER_SSH_KEY`.
+Required repository secrets: `HETZNER_HOST`, `HETZNER_USER`, `HETZNER_SSH_KEY`. The registry needs none: images go to GHCR and are pushed with the automatic `GITHUB_TOKEN`. The GHCR package must be public once (Package settings → Change visibility), otherwise the node needs an `imagePullSecret`.
 
 Release:
 
@@ -95,7 +95,7 @@ root was only ever needed to import images into containerd by hand.
 ### Manual fallback
 
 ```bash
-kubectl -n blog set image deploy/blog blog=elerevil/blog:v0.8.0
+kubectl -n blog set image deploy/blog blog=ghcr.io/elderevil/blog:v0.8.0
 kubectl -n blog rollout status deploy/blog
 kubectl -n blog exec deploy/blog -- uv run manage.py migrate
 ```

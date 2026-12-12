@@ -1,7 +1,9 @@
 name: Build Docker Image
 
-# Tags are the release unit. Pushing vX.Y.Z builds and publishes elerevil/blog,
-# which is what the deploy workflow will pull on the cluster.
+# Tags are the release unit. Pushing vX.Y.Z builds and publishes the blog image to
+# GHCR, which is what the deploy workflow pulls on the cluster. The registry login
+# uses the workflow's own GITHUB_TOKEN, so no registry credentials are stored.
+# GHCR paths must be lowercase: the owner is `ElderEvil`, the image path is not.
 on:
   push:
     tags: ['v*']
@@ -13,10 +15,14 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/elderevil/blog
 
 jobs:
   build:
@@ -49,11 +55,12 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
 
-      - name: Log in to Docker Hub
+      - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
@@ -61,15 +68,13 @@ jobs:
           context: .
           push: true
           tags: |
-            ${{ secrets.DOCKER_USERNAME }}/blog:${{ env.TAG }}
-            ${{ secrets.DOCKER_USERNAME }}/blog:latest
-          cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/blog:buildcache
-          cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/blog:buildcache,mode=max
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
 
       - name: Reject an image that does not exist
-        env:
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
         run: |
           set -euo pipefail
-          docker buildx imagetools inspect "$DOCKER_USERNAME/blog:$TAG" >/dev/null
-          echo "✅ $DOCKER_USERNAME/blog:$TAG published"
+          docker buildx imagetools inspect "$IMAGE:$TAG" >/dev/null
+          echo "✅ $IMAGE:$TAG published"

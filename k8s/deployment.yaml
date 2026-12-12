@@ -24,8 +24,9 @@ spec:
       containers:
         - name: blog
           # The deploy workflow owns this tag: it sets the image to the released
-          # registry tag and flips the pull policy to Always.
-          image: localhost/elerevil/blog:0.7.0
+          # GHCR tag and flips the pull policy to Always. The image is public, so
+          # the node pulls it without an imagePullSecret.
+          image: ghcr.io/elderevil/blog:0.8.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
