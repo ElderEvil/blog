@@ -6,4 +6,5 @@ def test_blog_page_create_schema_exposes_hermes_fields():
     blog_page = schema["components"]["schemas"]["BlogPageCreateSchema"]
 
     assert {"date", "intro", "body", "author"} <= blog_page["properties"].keys()
-    assert "/api/v3-preview/pages/" in schema["paths"]
+    # v3 is served from its canonical prefix; /api/v3-preview/ now redirects here.
+    assert "/api/v3/pages/" in schema["paths"]

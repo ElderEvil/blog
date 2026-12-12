@@ -1,7 +1,8 @@
 # Hermes publishing API
 
-Hermes publishes through Wagtail API v3 at `https://blog.evillab.tech/api/v3-preview/`.
-The existing `/api/v2/` and `/api/` interfaces remain available for compatibility.
+Hermes publishes through Wagtail API v3 at `https://blog.evillab.tech/api/v3/`.
+The preview-era `/api/v3-preview/` prefix redirects there. The existing `/api/v2/` and
+`/api/` interfaces remain available for compatibility.
 
 ## Deprecated endpoints
 
@@ -27,11 +28,11 @@ Wagtail admin under **Settings → API tokens**.
 The API provides its current schema and interactive docs, so Hermes does not need hard-coded
 field definitions:
 
-- `GET /api/v3-preview/openapi.json`
-- `GET /api/v3-preview/docs/`
-- `GET /api/v3-preview/schema/home.BlogPage/` (authenticated)
+- `GET /api/v3/openapi.json`
+- `GET /api/v3/docs/`
+- `GET /api/v3/schema/home.BlogPage/` (authenticated)
 
-Find the blog index ID once with `GET /api/v3-preview/pages/?type=home.BlogIndexPage`, then
+Find the blog index ID once with `GET /api/v3/pages/?type=home.BlogIndexPage`, then
 keep it in Hermes configuration as `BLOG_INDEX_PAGE_ID`.
 
 ## Publish a post
@@ -42,7 +43,7 @@ Use the generated schema as the source of truth. A typical request is:
 curl --fail-with-body \
   -H "Authorization: Bearer $HERMES_WAGTAIL_TOKEN" \
   -H "Content-Type: application/json" \
-  -X POST "https://blog.evillab.tech/api/v3-preview/pages/" \
+  -X POST "https://blog.evillab.tech/api/v3/pages/" \
   --data @- <<'JSON'
 {
   "title": "Post title",

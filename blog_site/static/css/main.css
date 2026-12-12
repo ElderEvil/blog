@@ -1,3 +1,17 @@
+/* Elder.Evil blog — one stylesheet for both histories.
+ *
+ * Part 1 is master's extracted stylesheet (adf4719, extended by 650ba54); it is
+ * kept verbatim so no deployed rule or selector disappears in the merge.
+ * Part 2 is this branch's design system. It restates the same selectors, so it
+ * wins every tie in the cascade and the redesign stays intact.
+ * Part 3 reconciles the few master rules whose descendant specificity would
+ * otherwise override the redesign.
+ */
+
+/* ==========================================================================
+   Part 1 — master's stylesheet (verbatim)
+   ========================================================================== */
+
 :root {
     --bg: #ffffff;
     --bg-secondary: #f5f5f5;
@@ -208,4 +222,608 @@ footer {
     text-align: center;
 }
 
+/* ==========================================================================
+   Part 2 — discovery/typography branch: tokens, reset, layout, masthead, type,
+   index, article, code, search, footer, effects.
+   ========================================================================== */
 
+/* Elder.Evil blog — one stylesheet, two themes, no build step.
+   Order: tokens, reset, layout, masthead, type, index, article, code, footer, effects. */
+
+:root {
+    color-scheme: light dark;
+
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Source Serif 4", Georgia,
+        ui-serif, serif;
+    --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+
+    --measure: 68ch;
+    --gutter: 1.25rem;
+
+    --bg: #fbfaf9;
+    --surface: #f3f1ee;
+    --text: #1b1a19;
+    --text-muted: #6b6560;
+    --border: #e2ddd7;
+    --link: #1f5fa8;
+    --link-hover: #16456f;
+    --signal: #8f2d1f;
+    --code-bg: #efece7;
+    --pre-bg: #16181a;
+    --pre-text: #d7d3cd;
+    --focus: #1f5fa8;
+}
+
+[data-theme="dark"] {
+    --bg: #121212;
+    --surface: #1a1a1a;
+    --text: #e6e3df;
+    --text-muted: #9a938c;
+    --border: #2c2a28;
+    --link: #7fb0f5;
+    --link-hover: #a8c9f9;
+    --signal: #d0644f;
+    --code-bg: #23211f;
+    --pre-bg: #0e0f10;
+    --pre-text: #d7d3cd;
+    --focus: #7fb0f5;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #121212;
+        --surface: #1a1a1a;
+        --text: #e6e3df;
+        --text-muted: #9a938c;
+        --border: #2c2a28;
+        --link: #7fb0f5;
+        --link-hover: #a8c9f9;
+        --signal: #d0644f;
+        --code-bg: #23211f;
+        --pre-bg: #0e0f10;
+        --pre-text: #d7d3cd;
+        --focus: #7fb0f5;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    /* Master capped the body at 720px; the measure now lives on .wrap (68ch),
+       so the cap moves there instead of fighting it. */
+    max-width: none;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+}
+
+.wrap {
+    width: 100%;
+    max-width: var(--measure);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+}
+
+a {
+    color: var(--link);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.18em;
+}
+
+a:hover {
+    color: var(--link-hover);
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+}
+
+.skip-link {
+    position: absolute;
+    left: -999px;
+    top: 0;
+    background: var(--surface);
+    padding: 0.6rem 1rem;
+    z-index: 200;
+}
+
+.skip-link:focus {
+    left: 0;
+}
+
+/* Masthead */
+
+.masthead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 2.25rem 0 1.1rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2.5rem;
+}
+
+.masthead__brand {
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.masthead__nav {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.masthead__nav a {
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+.masthead__nav a:hover {
+    color: var(--text);
+}
+
+/* Typography */
+
+h1,
+h2,
+h3,
+h4 {
+    font-weight: 620;
+    line-height: 1.22;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    margin: 2.4em 0 0.6em;
+}
+
+h1 {
+    font-size: clamp(1.85rem, 1.35rem + 2.1vw, 2.6rem);
+    margin-top: 0;
+    margin-bottom: 0.4rem;
+}
+
+h2 {
+    font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.6rem);
+}
+
+h3 {
+    font-size: 1.2rem;
+}
+
+p,
+ul,
+ol,
+blockquote,
+figure,
+pre,
+table {
+    margin: 0 0 1.35em;
+}
+
+ul,
+ol {
+    padding-left: 1.35em;
+}
+
+li {
+    margin-bottom: 0.35em;
+}
+
+li > ul,
+li > ol {
+    margin-top: 0.35em;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 2.6em 0;
+}
+
+blockquote {
+    border-left: 2px solid var(--signal);
+    padding-left: 1.1rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+blockquote p:last-child {
+    margin-bottom: 0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.94rem;
+}
+
+th,
+td {
+    text-align: left;
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+}
+
+/* Index */
+
+.page-intro {
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    max-width: 60ch;
+    margin-bottom: 2.5rem;
+}
+
+.post-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.post-preview {
+    display: block;
+    padding: 1.55rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.post-preview:first-child {
+    padding-top: 0.4rem;
+}
+
+.post-preview:last-child {
+    border-bottom: 0;
+}
+
+.post-preview__title {
+    margin: 0 0 0.3rem;
+    font-size: 1.28rem;
+    letter-spacing: -0.01em;
+}
+
+.post-preview__title a {
+    color: var(--text);
+    text-decoration: none;
+}
+
+.post-preview__title a:hover {
+    color: var(--link);
+}
+
+.meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.meta__author {
+    color: var(--signal);
+}
+
+.meta__sep {
+    opacity: 0.5;
+}
+
+.post-preview__intro {
+    margin: 0.5rem 0 0;
+    color: var(--text-muted);
+}
+
+.post-preview__intro + .meta {
+    margin-top: 0.75rem;
+}
+
+/* Article */
+
+.article__header {
+    margin-bottom: 2.25rem;
+    padding-bottom: 1.4rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.lede {
+    font-size: 1.12rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+    margin: 0.85rem 0 0;
+    text-wrap: pretty;
+}
+
+.prose {
+    font-family: var(--font-serif);
+    font-size: 1.125rem;
+    line-height: 1.72;
+    text-wrap: pretty;
+}
+
+.prose > :first-child {
+    margin-top: 0;
+}
+
+.prose h2,
+.prose h3 {
+    font-family: var(--font-sans);
+}
+
+.prose img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 1.9rem auto;
+    border-radius: 4px;
+}
+
+.prose figure {
+    margin: 2rem 0;
+}
+
+.prose figcaption {
+    text-align: center;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 0.83rem;
+    margin-top: 0.6rem;
+}
+
+.prose a {
+    text-decoration: underline;
+}
+
+/* Code */
+
+code,
+kbd,
+samp {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+}
+
+:not(pre) > code {
+    background: var(--code-bg);
+    padding: 0.12em 0.36em;
+    border-radius: 3px;
+}
+
+pre {
+    background: var(--pre-bg);
+    color: var(--pre-text);
+    padding: 1.15rem 1.3rem;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-size: 0.86rem;
+    line-height: 1.6;
+    tab-size: 4;
+    border: 1px solid var(--border);
+}
+
+pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+}
+
+/* Search */
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.search-form {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 2.5rem;
+}
+
+.search-form input[type="search"] {
+    flex: 1;
+    font: inherit;
+    font-family: var(--font-sans);
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.55rem 0.7rem;
+}
+
+.search-form button {
+    font: inherit;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.55rem 1rem;
+    cursor: pointer;
+}
+
+.search-form button:hover {
+    border-color: var(--text-muted);
+}
+
+/* Footer */
+
+.site-footer {
+    margin-top: 4rem;
+    padding: 1.6rem 0 2.4rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    justify-content: space-between;
+}
+
+.site-footer a {
+    color: var(--text-muted);
+}
+
+.site-footer a:hover {
+    color: var(--text);
+}
+
+/* Theme toggle and side effects */
+
+.theme-toggle,
+.matrix-toggle {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    border-radius: 4px;
+    padding: 0.3rem 0.55rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1;
+}
+
+.theme-toggle:hover,
+.matrix-toggle:hover {
+    color: var(--text);
+    background: var(--surface);
+}
+
+.matrix-canvas {
+    position: fixed;
+    top: 0;
+    height: 100vh;
+    width: 180px;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.55;
+}
+
+#matrix-left {
+    left: 0;
+}
+
+#matrix-right {
+    right: 0;
+}
+
+.matrix-toggle {
+    position: fixed;
+    bottom: 0.85rem;
+    right: 0.85rem;
+    z-index: 100;
+    opacity: 0.4;
+    transition: opacity 0.2s ease;
+}
+
+.matrix-toggle:hover,
+.matrix-toggle:focus-visible {
+    opacity: 1;
+}
+
+.is-hidden {
+    display: none !important;
+}
+
+@media (max-width: 1080px) {
+    .matrix-canvas {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .matrix-canvas {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    body {
+        font-size: 1rem;
+    }
+
+    .masthead {
+        padding-top: 1.5rem;
+        flex-wrap: wrap;
+    }
+}
+
+@media print {
+    .masthead__nav,
+    .theme-toggle,
+    .matrix-canvas,
+    .matrix-toggle,
+    .site-footer {
+        display: none;
+    }
+
+    body {
+        background: #fff;
+        color: #000;
+    }
+
+    .prose {
+        font-size: 11pt;
+    }
+
+    a {
+        color: #000;
+        text-decoration: underline;
+    }
+}
+
+/* ==========================================================================
+   Part 3 — reconciliation
+   ========================================================================== */
+
+/* Master sized .meta inside previews/articles at 0.9–0.95rem before the mono
+   meta scale existed; keep master's colour and spacing, take the new size. */
+.post-preview .meta,
+.article .meta,
+article .meta {
+    font-size: 0.75rem;
+}
+
+/* Master's body cap (720px) is intentionally superseded: .wrap owns the 68ch
+   measure, and a body cap there would clip it on wide viewports. */

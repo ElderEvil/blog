@@ -1,1 +1,3 @@
-<pre><code>{{ self|linebreaksbr }}</code></pre>
+{# TextBlock is already escaped by the template engine; `pre` keeps the newlines.
+   `linebreaksbr` used to turn every newline into <br>, which broke copy-paste. #}
+<pre><code>{{ self }}</code></pre>

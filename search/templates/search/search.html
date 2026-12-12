@@ -1,22 +1,30 @@
 {% extends "base.html" %}
 {% load wagtailcore_tags %}
 
-{% block title %}Search{% if query %}: {{ query }}{% endif %}{% endblock %}
+{% block title %}Search{% if query %} — {{ query }}{% endif %} — {{ current_site.site_name }}{% endblock %}
+{% block extra_head %}<meta name="robots" content="noindex, follow">{% endblock %}
 
 {% block content %}
     <h1>Search</h1>
-    <form action="{% url 'search' %}" method="get">
-        <input type="text" name="query" value="{{ query }}">
-        <input type="submit" value="Search">
+
+    <form class="search-form" action="{% url 'search' %}" method="get" role="search">
+        <label class="visually-hidden" for="search-query">Search posts</label>
+        <input id="search-query" type="search" name="query" value="{{ query }}" placeholder="Search the archive">
+        <button type="submit">Search</button>
     </form>
 
     {% if results %}
-        <ul>
+        <ul class="post-list">
             {% for result in results %}
-                <li><a href="{% pageurl result %}">{{ result.title }}</a></li>
+                <li class="post-preview">
+                    <h2 class="post-preview__title"><a href="{% pageurl result %}">{{ result.title }}</a></h2>
+                    {% if result.specific.meta_description %}
+                        <p class="post-preview__intro">{{ result.specific.meta_description }}</p>
+                    {% endif %}
+                </li>
             {% endfor %}
         </ul>
     {% elif query %}
-        <p>No results found.</p>
+        <p>Nothing in the archive answers to “{{ query }}”.</p>
     {% endif %}
 {% endblock %}

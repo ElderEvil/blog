@@ -1,185 +1,126 @@
-{% load static wagtailcore_tags wagtailuserbar %}
+{% load static wagtailcore_tags wagtailuserbar wagtailimages_tags %}
+{% wagtail_site as current_site %}
 
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    {# Theme is decided before the stylesheet applies, otherwise light-mode readers get a dark flash. #}
+    <script>
+        (function () {
+            var saved = localStorage.getItem("theme");
+            var theme = saved || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+            document.documentElement.setAttribute("data-theme", theme);
+        })();
+    </script>
+
     <title>
-        {% block title %}
-            {% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}
-        {% endblock %}
-        {% block title_suffix %}
-            {% wagtail_site as current_site %}
-            {% if current_site and current_site.site_name %}- {{ current_site.site_name }}{% endif %}
-        {% endblock %}
+        {% block title %}{% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}{% endblock %}
+        {% block title_suffix %}{% if current_site and current_site.site_name %} — {{ current_site.site_name }}{% endif %}{% endblock %}
     </title>
-    <meta name="description" content="{% if page.search_description %}{{ page.search_description }}{% endif %}">
-    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+
+    {% firstof page.meta_description current_site.site_name as description %}
+    <meta name="description" content="{{ description }}">
+    <link rel="canonical" href="{% if page %}{{ page.full_url }}{% else %}{{ request.build_absolute_uri }}{% endif %}">
+
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+    <meta property="og:site_name" content="{{ current_site.site_name }}">
+    <meta property="og:title" content="{% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}">
+    <meta property="og:description" content="{{ description }}">
+    <meta property="og:url" content="{% if page %}{{ page.full_url }}{% else %}{{ request.build_absolute_uri }}{% endif %}">
+    {% if page.og_image %}
+        {% image page.og_image fill-1200x630 as og_image %}
+        <meta property="og:image" content="{{ og_image.full_url }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="{{ page.og_image.alt|default:page.title }}">
+    {% endif %}
+    <meta name="twitter:card" content="{% if page.og_image %}summary_large_image{% else %}summary{% endif %}">
+
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#fbfaf9" media="(prefers-color-scheme: light)">
+
+    <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+    <link rel="icon" href="{% static 'images/favicon.ico' %}" type="image/x-icon" sizes="any">
+    <link rel="alternate" type="application/atom+xml" title="{{ current_site.site_name }} — posts" href="{% url 'blog_feed' %}">
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
+
     {% block extra_css %}{% endblock %}
+    {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% wagtailuserbar %}
 
-    <header>
-        <a href="/">{{ current_site.site_name|default:"Blog" }}</a>
-        <button class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
-            <span class="light-icon">☀</span>
-            <span class="dark-icon">☾</span>
-        </button>
-    </header>
+    <a class="skip-link" href="#main">Skip to content</a>
 
-    {% block content %}{% endblock %}
+    <div class="wrap">
+        <header class="masthead">
+            <a class="masthead__brand" href="/">{{ current_site.site_name|default:"Elder.Evil" }}</a>
+            <nav class="masthead__nav" aria-label="Site">
+                <a href="/search/">Search</a>
+                <a href="{% url 'blog_feed' %}">Feed</a>
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle colour theme" aria-pressed="false">
+                    <span class="theme-toggle__label" aria-hidden="true">theme</span>
+                </button>
+            </nav>
+        </header>
 
-    <footer>
-        <p>Powered by <a href="https://wagtail.org">Wagtail</a></p>
-    </footer>
+        <main id="main">
+            {% block content %}{% endblock %}
+        </main>
 
+        <footer class="site-footer">
+            <span>{% now "Y" %} · {{ current_site.site_name|default:"Elder.Evil" }}</span>
+            <span><a href="{% url 'blog_feed' %}">Atom</a> · <a href="/sitemap.xml">Sitemap</a> · <a href="https://wagtail.org">Wagtail</a></span>
+        </footer>
+    </div>
+
+    <canvas id="matrix-left" class="matrix-canvas" aria-hidden="true"></canvas>
+    <canvas id="matrix-right" class="matrix-canvas" aria-hidden="true"></canvas>
+    <button class="matrix-toggle" id="matrix-toggle" type="button" aria-pressed="false">rain on</button>
+
+    {% block extra_js %}{% endblock %}
+    <script src="{% static 'js/matrix.js' %}" defer></script>
+    <script defer src="https://analytics.evillab.tech/umami.js" data-website-id="c82eb6a8-fbb5-4b23-a871-7c9227ac9cf6"></script>
     <script>
         (function () {
-            const html = document.documentElement;
-            const toggle = document.getElementById("theme-toggle");
-            const lightIcon = toggle.querySelector(".light-icon");
-            const darkIcon = toggle.querySelector(".dark-icon");
-
-            const saved = localStorage.getItem("theme");
-            if (saved) {
-                html.setAttribute("data-theme", saved);
+            var root = document.documentElement;
+            var toggle = document.getElementById("theme-toggle");
+            if (!toggle) return;
+            function label() {
+                var dark = root.getAttribute("data-theme") === "dark";
+                toggle.setAttribute("aria-pressed", String(dark));
+                toggle.querySelector(".theme-toggle__label").textContent = dark ? "dark" : "light";
             }
-
-            function updateIcons() {
-                const isDark = html.getAttribute("data-theme") === "dark";
-                lightIcon.style.display = isDark ? "inline" : "none";
-                darkIcon.style.display = isDark ? "none" : "inline";
-            }
-            updateIcons();
-
-            toggle.addEventListener("click", () => {
-                const current = html.getAttribute("data-theme");
-                const next = current === "dark" ? "light" : "dark";
-                html.setAttribute("data-theme", next);
+            label();
+            toggle.addEventListener("click", function () {
+                var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+                root.setAttribute("data-theme", next);
                 localStorage.setItem("theme", next);
-                updateIcons();
+                label();
             });
         })();
     </script>
 
+    {# Prism survives from the code-block work; it only runs when a page actually loads it. #}
     <script>
-        (function() {
+        (function () {
+            var attempts = 0;
             function highlight() {
                 if (window.Prism && Prism.highlightAll) {
                     Prism.highlightAll();
-                } else {
-                    setTimeout(highlight, 100);
+                    return;
                 }
+                if (++attempts < 30) setTimeout(highlight, 100);
             }
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', highlight);
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", highlight);
             } else {
                 highlight();
             }
         })();
     </script>
-    {% block extra_js %}{% endblock %}
-    <script defer src="https://analytics.evillab.tech/umami.js" data-website-id="c82eb6a8-fbb5-4b23-a871-7c9227ac9cf6"></script>
-
-    <canvas id="matrix-left" class="matrix-canvas"></canvas>
-    <canvas id="matrix-right" class="matrix-canvas"></canvas>
-    <button id="matrix-toggle" title="Toggle rain effect">🌧</button>
-    <style>
-        .matrix-canvas {
-            position: fixed;
-            top: 0;
-            height: 100vh;
-            width: 200px;
-            pointer-events: none;
-            z-index: 1;
-        }
-        #matrix-left { left: 0; }
-        #matrix-right { right: 0; }
-        .matrix-hidden { display: none !important; }
-        #matrix-toggle {
-            position: fixed;
-            bottom: 1rem;
-            right: 1rem;
-            z-index: 100;
-            background: var(--bg-secondary, #333);
-            color: var(--text, #eee);
-            border: 1px solid var(--text-muted, #666);
-            border-radius: 6px;
-            padding: 0.3rem 0.6rem;
-            cursor: pointer;
-            font-size: 1rem;
-            opacity: 0.5;
-            transition: opacity 0.2s;
-        }
-        #matrix-toggle:hover { opacity: 1; }
-        @media (max-width: 700px) {
-            .matrix-canvas { display: none; }
-        }
-    </style>
-    <script>
-        (function() {
-            const STORAGE_KEY = "matrix-effect";
-            const chars = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789";
-            const FONT_SIZE = 14;
-            let running = true;
-
-            function setEffect(on) {
-                running = on;
-                localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
-                document.querySelectorAll(".matrix-canvas").forEach(el => el.classList.toggle("matrix-hidden", !on));
-            }
-
-            function initCanvas(canvas) {
-                const ctx = canvas.getContext("2d");
-                const cols = Math.floor(canvas.width / FONT_SIZE);
-                const drops = Array(cols).fill(1).map(() => Math.random() * -100);
-
-                function draw() {
-                    if (!running) { requestAnimationFrame(draw); return; }
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    ctx.font = FONT_SIZE + "px monospace";
-
-                    for (let i = 0; i < drops.length; i++) {
-                        const y = drops[i] * FONT_SIZE;
-                        const alpha = Math.min(0.5, Math.max(0.1, (1 - y / canvas.height) * 0.5));
-                        ctx.fillStyle = `rgba(180, 20, 20, ${alpha})`;
-                        ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * FONT_SIZE, y);
-
-                        if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
-                        drops[i] += 0.3;
-                    }
-                    requestAnimationFrame(draw);
-                }
-                draw();
-            }
-
-            function resize() {
-                const mobile = window.innerWidth < 700;
-                document.querySelectorAll(".matrix-canvas").forEach(el => {
-                    if (mobile || !running) { el.style.display = "none"; return; }
-                    el.style.display = "block";
-                    el.width = el.offsetWidth;
-                    el.height = window.innerHeight;
-                });
-            }
-
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (saved === "0") setEffect(false);
-
-            document.getElementById("matrix-toggle").addEventListener("click", () => {
-                setEffect(!running);
-                resize();
-            });
-
-            window.addEventListener("resize", resize);
-            resize();
-            setTimeout(() => { initCanvas(document.getElementById("matrix-left")); initCanvas(document.getElementById("matrix-right")); }, 100);
-        })();
-    </script>
-
 </body>
 </html>

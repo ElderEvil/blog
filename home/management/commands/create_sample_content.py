@@ -41,15 +41,14 @@ class Command(BaseCommand):
             title="Getting Started",
             date="2026-05-12",
             intro=(
-                "A quick tour of what the blog can do — "
-                "code blocks, images, embeds, and rich text."
+                "A quick tour of what the blog can do — code blocks, images, embeds, and rich text."
             ),
         )
         sample.body = [
             ("heading", "Hello, World"),
             (
                 "paragraph",
-                '<p>This blog runs on <b>Wagtail 7.4</b> with <b>Django 6.0</b>, '
+                "<p>This blog runs on <b>Wagtail 7.4</b> with <b>Django 6.0</b>, "
                 "deployed as a single container on k3s. "
                 "Static files are served by Whitenoise, TLS is handled by Traefik, "
                 "and the database is SQLite with WAL mode — simple, fast, and boring.</p>",
@@ -65,7 +64,7 @@ class Command(BaseCommand):
                 {
                     "language": "python",
                     "code": 'def greet(name: str) -> str:\n    return f"Hello, {name}!"\n\n'
-                            'if __name__ == "__main__":\n    print(greet("World"))',
+                    'if __name__ == "__main__":\n    print(greet("World"))',
                 },
             ),
             ("heading", "What's Next"),

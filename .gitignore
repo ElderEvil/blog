@@ -20,3 +20,7 @@ staticfiles/
 
 # Ruff
 .ruff_cache/
+
+# Test artefacts
+.data/
+staticfiles/
