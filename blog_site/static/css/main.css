@@ -937,7 +937,9 @@ pre code {
     height: 100vh;
     pointer-events: none;
     z-index: 0;
-    opacity: 0.55;
+    /* the layer only paints the outer bands, so it can afford to be bright: at
+       0.55 the brightest possible glyph was #872020 — maroon, not red */
+    opacity: 0.9;
 }
 
 @media (min-width: 1081px) {
