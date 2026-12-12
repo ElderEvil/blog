@@ -298,8 +298,11 @@ body {
 }
 
 .wrap {
-    width: 100%;
-    max-width: var(--measure);
+    /* deliberately transparent: the rain layer behind this box shows through the
+       masthead and the gutters, and only the reading surface masks it */
+    position: relative;
+    z-index: 1;
+    width: min(calc(100% - 1.5rem), var(--measure));
     margin-inline: auto;
     padding-inline: var(--gutter);
 }
@@ -335,12 +338,18 @@ a:hover {
 
 /* Masthead */
 
+.site-main {
+    /* opaque, so text never sits on top of moving glyphs; everything outside
+       this box — masthead band, gutters, footer — lets the rain through */
+    background: var(--bg);
+}
+
 .masthead {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
-    padding: 2.25rem 0 1.1rem;
+    padding: 3rem 0 1.25rem;
     border-bottom: 1px solid var(--border);
     margin-bottom: 2.5rem;
 }
@@ -908,65 +917,41 @@ pre code {
     color: var(--text);
 }
 
-/* Theme toggle and side effects */
-
-.theme-toggle,
-.matrix-toggle {
-    background: none;
-    border: 1px solid var(--border);
-    color: var(--text-muted);
-    border-radius: 4px;
-    padding: 0.3rem 0.55rem;
-    cursor: pointer;
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    line-height: 1;
-}
-
-.theme-toggle:hover,
-.matrix-toggle:hover {
-    color: var(--text);
-    background: var(--surface);
-}
+/* Rain: one fixed layer behind the column, so it survives every width. The
+   column is opaque and stacks above it, which is what keeps text legible —
+   the effect appears in the gutters, and on a phone that sliver is the point. */
 
 .matrix-canvas {
     position: fixed;
-    top: 0;
+    inset: 0;
+    width: 100vw;
     height: 100vh;
-    width: 180px;
     pointer-events: none;
     z-index: 0;
-    opacity: 0.55;
-}
-
-#matrix-left {
-    left: 0;
-}
-
-#matrix-right {
-    right: 0;
+    opacity: 0.85;
 }
 
 .matrix-toggle {
-    position: fixed;
-    bottom: 0.85rem;
-    right: 0.85rem;
-    z-index: 100;
-    opacity: 0.4;
-    transition: opacity 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
 }
 
-.matrix-toggle:hover,
-.matrix-toggle:focus-visible {
-    opacity: 1;
+.matrix-toggle__icon {
+    font-size: 0.85rem;
+    line-height: 1;
 }
 
 .is-hidden {
     display: none !important;
 }
 
-@media (max-width: 1080px) {
-    .matrix-canvas {
+@media (max-width: 640px) {
+    .matrix-toggle {
+        padding: 0.3rem 0.5rem;
+    }
+
+    .matrix-toggle__label {
         display: none;
     }
 }

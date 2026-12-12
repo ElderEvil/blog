@@ -61,13 +61,16 @@
             <nav class="masthead__nav" aria-label="Site">
                 <a href="/search/">Search</a>
                 <a href="{% url 'blog_feed' %}">Feed</a>
+                <button class="matrix-toggle" id="matrix-toggle" type="button" aria-pressed="false" title="Turn rain off">
+                    <span class="matrix-toggle__icon" aria-hidden="true">☂</span><span class="matrix-toggle__label" aria-hidden="true">rain</span>
+                </button>
                 <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle colour theme" aria-pressed="false">
                     <span class="theme-toggle__label" aria-hidden="true">theme</span>
                 </button>
             </nav>
         </header>
 
-        <main id="main">
+        <main id="main" class="site-main">
             {% block content %}{% endblock %}
         </main>
 
@@ -77,9 +80,7 @@
         </footer>
     </div>
 
-    <canvas id="matrix-left" class="matrix-canvas" aria-hidden="true"></canvas>
-    <canvas id="matrix-right" class="matrix-canvas" aria-hidden="true"></canvas>
-    <button class="matrix-toggle" id="matrix-toggle" type="button" aria-pressed="false">rain on</button>
+    <canvas id="matrix" class="matrix-canvas" aria-hidden="true"></canvas>
 
     {% block extra_js %}{% endblock %}
     <script src="{% static 'js/matrix.js' %}" defer></script>
