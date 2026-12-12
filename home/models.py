@@ -1,4 +1,8 @@
-from django.db import models
+import re
+import time
+
+from django.db import DatabaseError, models
+from django.db.models import F
 from django.utils.html import strip_tags
 from django.utils.text import slugify
 from wagtail.admin.panels import FieldPanel
@@ -10,6 +14,17 @@ from wagtail.snippets.models import register_snippet
 from home.blocks import BodyBlock
 
 WORDS_PER_MINUTE = 220
+
+# A view is one reader arriving at a post. Repeat loads inside the window are the
+# same reader, so they do not count again.
+VIEW_WINDOW_SECONDS = 24 * 60 * 60
+
+# Cheap and deliberately crude: it needs to catch the crawlers that actually hit
+# this site, not to be a verdict on every agent string in existence.
+CRAWLER_PATTERN = re.compile(
+    r"bot|crawl|spider|slurp|scrape|headless|curl|wget|python-requests|httpx|monitor|uptime",
+    re.IGNORECASE,
+)
 
 
 @register_snippet
@@ -83,6 +98,8 @@ class BlogPage(Page):
         choices=AUTHOR_CHOICES,
         default="Elder.Evil",
     )
+    # Denormalised on the page so a post costs no joins to list or serve it.
+    view_count = models.PositiveIntegerField(default=0, editable=False)
 
     # Shared by Wagtail's v2 and v3 APIs. In v3 these fields also form the
     # generated create and update schemas used by Hermes.
@@ -103,6 +120,46 @@ class BlogPage(Page):
 
     parent_page_types = ["home.HomePage", "home.BlogIndexPage"]
     subpage_types = []
+
+    def serve(self, request, *args, **kwargs):
+        self.note_view(request)
+        return super().serve(request, *args, **kwargs)
+
+    def note_view(self, request):
+        """Count one view per reader per post per day.
+
+        Nothing about the reader is stored: the session already exists, and the
+        stamp lives in it under this page's id. Editors and previews are skipped
+        so the author does not inflate their own numbers, and the write is
+        best-effort — a counter is not worth a 500 on a working page.
+        """
+        if request.method != "GET":
+            return
+        if getattr(request, "is_preview", False) or "preview" in request.GET:
+            return
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and user.is_staff:
+            return
+        agent = request.META.get("HTTP_USER_AGENT", "")
+        if not agent or CRAWLER_PATTERN.search(agent):
+            return
+        session = getattr(request, "session", None)
+        if session is None:
+            return
+
+        key = f"viewed:{self.pk}"
+        now = time.time()
+        seen = session.get(key)
+        if seen is not None and now - float(seen) < VIEW_WINDOW_SECONDS:
+            return
+        session[key] = now
+
+        try:
+            type(self).objects.filter(pk=self.pk).update(view_count=F("view_count") + 1)
+        except DatabaseError:
+            return
+        # the database holds the new total; the instance must not render the old one
+        self.view_count = (self.view_count or 0) + 1
 
     @property
     def meta_description(self):

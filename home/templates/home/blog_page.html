@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load wagtailcore_tags %}
+{% load humanize wagtailcore_tags %}
 
 {% block body_class %}template-blogpage{% endblock %}
 {% block og_type %}article{% endblock %}
@@ -18,6 +18,10 @@
                 <span class="meta__author">{{ page.author }}</span>
                 <span class="meta__sep">·</span>
                 <span>{{ page.reading_time }} min</span>
+                {% if page.view_count %}
+                    <span class="meta__sep">·</span>
+                    <span class="meta__views">{{ page.view_count|intcomma }} view{{ page.view_count|pluralize }}</span>
+                {% endif %}
                 {% if page.series %}
                     <span class="meta__sep">·</span>
                     <span class="meta__series">{{ page.series.name }}</span>
