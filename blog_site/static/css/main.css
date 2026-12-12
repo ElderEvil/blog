@@ -570,6 +570,17 @@ td {
     margin: 2rem 0;
 }
 
+/* a 2:1 phone screenshot displayed at the full measure fills an entire screen
+   and buries the prose around it; cap its height once the measure is wide
+   enough for that to happen. on mobile it keeps the full width, where
+   scrolling a tall screenshot is the natural gesture. */
+@media (min-width: 641px) {
+    .prose figure.figure--portrait img {
+        width: auto;
+        max-height: 74vh;
+    }
+}
+
 .prose figcaption {
     text-align: center;
     color: var(--text-muted);

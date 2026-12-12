@@ -312,3 +312,32 @@ class StructuredImageTests(SiteFixtureMixin, TestCase):
         self.assertIn("fill-1200x630", article["image"])
         body_image = self.page.specific.og_image
         self.assertEqual(article["image"], body_image.get_rendition("fill-1200x630").full_url)
+
+    def test_landscape_image_is_not_capped_as_portrait(self):
+        html = self.client.get(self.page.url).content.decode()
+        self.assertNotIn("figure--portrait", html)
+
+    def test_portrait_image_is_marked_for_the_height_cap(self):
+        """A phone screenshot at 2:1 would otherwise span two viewports on
+        desktop; the class lets the stylesheet cap its height."""
+        buffer = BytesIO()
+        PILImage.new("RGB", (600, 1400), "black").save(buffer, format="PNG")
+        tall = get_image_model()(title="Phone")
+        tall.file.save(
+            "phone.png",
+            SimpleUploadedFile("phone.png", buffer.getvalue(), content_type="image/png"),
+            save=True,
+        )
+        page = BlogPage(
+            title="Phone Screenshot",
+            slug="phone-screenshot",
+            date="2026-02-05",
+            intro="One tall picture.",
+            author="Nyx",
+            body=json.dumps([{"type": "image", "value": tall.pk, "id": "t1"}]),
+        )
+        self.home.add_child(instance=page)
+        page.save_revision().publish()
+
+        html = self.client.get(page.url).content.decode()
+        self.assertIn('class="figure--portrait"', html)
