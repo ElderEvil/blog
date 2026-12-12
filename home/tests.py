@@ -5,8 +5,9 @@ from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image as PILImage
 from wagtail.images import get_image_model
@@ -393,3 +394,58 @@ class TrackBlockTests(TestCase):
     def test_duration_is_printed_when_known(self):
         html = self.render(number="III", title="Feed the Beast", duration="4:20")
         self.assertIn("4:20", html)
+
+
+BROWSER = "Mozilla/5.0 (X11; Linux x86_64; rv:141.0) Gecko/20100101 Firefox/141.0"
+GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+
+
+class ViewCounterTests(SiteFixtureMixin, TestCase):
+    """A view is a reader reading: not the editor, not a crawler, not a refresh."""
+
+    def stored_count(self):
+        return BlogPage.objects.get(pk=self.post.pk).view_count
+
+    def visit(self, client=None, **headers):
+        client = client or self.client
+        headers.setdefault("HTTP_USER_AGENT", BROWSER)
+        return client.get(self.post.url, **headers)
+
+    def test_a_reader_counts_once(self):
+        response = self.visit()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stored_count(), 1)
+        self.assertIn("1 view</span>", response.content.decode())
+
+    def test_reloading_does_not_count_again(self):
+        self.visit()
+        self.visit()
+        self.assertEqual(self.stored_count(), 1)
+
+    def test_a_different_reader_counts(self):
+        self.visit()
+        self.visit(client=Client())
+        self.assertEqual(self.stored_count(), 2)
+
+    def test_the_editor_does_not_count_themselves(self):
+        editor = get_user_model().objects.create_user("elder", password="x", is_staff=True)
+        self.client.force_login(editor)
+        self.visit()
+        self.assertEqual(self.stored_count(), 0)
+
+    def test_crawlers_are_not_readers(self):
+        self.visit(HTTP_USER_AGENT=GOOGLEBOT)
+        self.assertEqual(self.stored_count(), 0)
+
+    def test_head_requests_do_not_count(self):
+        self.client.head(self.post.url, HTTP_USER_AGENT=BROWSER)
+        self.assertEqual(self.stored_count(), 0)
+
+    def test_previews_do_not_count(self):
+        self.client.get(f"{self.post.url}?preview=1", HTTP_USER_AGENT=BROWSER)
+        self.assertEqual(self.stored_count(), 0)
+
+    def test_the_count_is_hidden_until_there_is_one(self):
+        # served to a crawler, so nothing was counted and the meta row omits it
+        body = self.visit(HTTP_USER_AGENT=GOOGLEBOT).content.decode()
+        self.assertNotIn("meta__views", body)
