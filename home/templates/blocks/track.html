@@ -1,0 +1,30 @@
+{% if value.audio_url %}
+<figure class="track track--playable">
+    <div class="track__head">
+        <span class="track__number">{{ value.number }}</span>
+        <span class="track__title">{{ value.title }}</span>
+        {% if value.duration %}<span class="track__duration">{{ value.duration }}</span>{% endif %}
+    </div>
+    <audio class="track__audio" controls preload="none" src="{{ value.audio_url }}">
+        Your browser cannot play this audio — <a href="{{ value.audio_url }}">download it instead</a>.
+    </audio>
+    {% if value.listen_url %}
+        <a class="track__link" href="{{ value.listen_url }}" rel="noopener" target="_blank">{{ value.listen_label|default:"Listen" }}</a>
+    {% endif %}
+    {% if value.note %}<p class="track__note">{{ value.note }}</p>{% endif %}
+</figure>
+{% else %}
+<figure class="track">
+    <div class="track__head">
+        <span class="track__number">{{ value.number }}</span>
+        <span class="track__title">{{ value.title }}</span>
+        {% if value.duration %}<span class="track__duration">{{ value.duration }}</span>{% endif %}
+    </div>
+    {% if value.listen_url %}
+        <a class="track__link" href="{{ value.listen_url }}" rel="noopener" target="_blank">
+            <span class="track__glyph" aria-hidden="true">▶</span> {{ value.listen_label|default:"Listen" }}
+        </a>
+    {% endif %}
+    {% if value.note %}<p class="track__note">{{ value.note }}</p>{% endif %}
+</figure>
+{% endif %}
