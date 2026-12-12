@@ -18,6 +18,10 @@
                     <span class="meta__author">{{ post.author }}</span>
                     <span class="meta__sep">·</span>
                     <span>{{ post.reading_time }} min</span>
+                    {% if post.series %}
+                        <span class="meta__sep">·</span>
+                        <span class="meta__series">{{ post.series.name }}</span>
+                    {% endif %}
                 </div>
             </li>
         {% empty %}

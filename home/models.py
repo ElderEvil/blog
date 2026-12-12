@@ -1,13 +1,30 @@
 from django.db import models
 from django.utils.html import strip_tags
+from django.utils.text import slugify
 from wagtail.admin.panels import FieldPanel
 from wagtail.api import APIField
 from wagtail.fields import RichTextField, StreamField
 from wagtail.models import Page
+from wagtail.snippets.models import register_snippet
 
 from home.blocks import BodyBlock
 
 WORDS_PER_MINUTE = 220
+
+
+@register_snippet
+class Series(models.Model):
+    """A named run of posts; the snippet keeps the name and slug in one place."""
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 
 class HomePage(Page):
@@ -52,6 +69,13 @@ class BlogPage(Page):
     ]
 
     date = models.DateField("Post date")
+    series = models.ForeignKey(
+        "home.Series",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="posts",
+    )
     intro = models.CharField(max_length=250)
     body = StreamField(BodyBlock(), blank=True, use_json_field=True)
     author = models.CharField(
@@ -71,6 +95,7 @@ class BlogPage(Page):
 
     content_panels = Page.content_panels + [
         FieldPanel("date"),
+        FieldPanel("series"),
         FieldPanel("intro"),
         FieldPanel("body"),
         FieldPanel("author"),
@@ -92,6 +117,43 @@ class BlogPage(Page):
             if block.block_type in ("paragraph", "heading")
         )
         return max(1, round(words / WORDS_PER_MINUTE))
+
+    @property
+    def series_posts(self):
+        """The whole run, oldest first, so neighbours are read off one ordering."""
+        if self.series_id is None:
+            return BlogPage.objects.none()
+        return (
+            BlogPage.objects.live().public().filter(series_id=self.series_id).order_by("date", "pk")
+        )
+
+    def _series_neighbour(self, step):
+        if self.series_id is None:
+            return None
+        posts = list(self.series_posts)
+        for index, post in enumerate(posts):
+            if post.pk == self.pk:
+                target = index + step
+                return posts[target] if 0 <= target < len(posts) else None
+        return None
+
+    @property
+    def previous_in_series(self):
+        return self._series_neighbour(-1)
+
+    @property
+    def next_in_series(self):
+        return self._series_neighbour(1)
+
+    @property
+    def toc(self):
+        """Headings in document order. Duplicate text collides on the id the
+        heading template emits; a dedupe scheme here would not match it."""
+        return [
+            {"slug": slugify(block.value), "text": block.value}
+            for block in self.body
+            if block.block_type == "heading"
+        ]
 
     @property
     def og_image(self):
@@ -126,7 +188,9 @@ class BlogPage(Page):
         if self.last_published_at:
             article["dateModified"] = self.last_published_at.isoformat()
         if image:
-            article["image"] = image.get_rendition("width-1200").url
+            # the share card uses the same crop base.html renders, so the
+            # structured data and the og:image meta never disagree
+            article["image"] = image.get_rendition("fill-1200x630").full_url
 
         site = self.get_site()
         crumbs = [{"@type": "ListItem", "position": 1, "name": "Home", "item": site.root_url}]
