@@ -1,5 +1,8 @@
 import json
+import re
+from pathlib import Path
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from wagtail.models import Page, Site
@@ -97,3 +100,17 @@ class HeadMetaTests(SiteFixtureMixin, TestCase):
         body = self.client.get(self.post.url).content.decode()
         self.assertIn("css/main.css", body)
         self.assertNotIn("<style>", body)
+
+    def test_stylesheet_has_no_bare_element_selectors(self):
+        """A bare `header` rule styled the masthead until a second <header> and
+        header links inherited it: the article header became a flex row with the
+        title squeezed into a column, and SEARCH/FEED grew to 1.2rem. Element
+        selectors must stay scoped to the component classes that own them."""
+        css = (Path(settings.BASE_DIR) / "blog_site/static/css/main.css").read_text()
+        for element in ("header", "article", "nav", "footer", "main"):
+            self.assertIsNone(
+                re.search(rf"^{element}\s*(,[^{{]*)?\{{", css, re.MULTILINE),
+                f"bare `{element}` selector leaks onto unrelated markup; scope it to a class",
+            )
+        self.assertIn(".masthead {", css)
+        self.assertIn(".article__header {", css)

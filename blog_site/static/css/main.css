@@ -58,21 +58,12 @@ body {
     background: var(--bg);
 }
 
-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 2rem 0 1rem;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 2rem;
-}
-
-header a {
-    color: var(--text);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 1.2rem;
-}
+/* Master styled the bare `header` element when the masthead was the only one on
+   the page. The article header and every header link then inherited it, which
+   turned `.article__header` into a flex row (title squeezed into a column, meta
+   overlapping) and blew the nav up to 1.2rem. Element selectors are banned
+   here; `.masthead` and `.article__header` carry their own rules.
+   Guarded by test_stylesheet_has_no_bare_element_selectors. */
 
 a {
     color: var(--link);
@@ -213,14 +204,8 @@ pre code {
     font-size: 0.9rem;
 }
 
-footer {
-    margin-top: 3rem;
-    padding: 1.5rem 0;
-    border-top: 1px solid var(--border);
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    text-align: center;
-}
+/* A bare `footer` rule lived here; `.site-footer` (Part 2) supersedes it
+   entirely and owns the real component. Same reason as `header` above. */
 
 /* ==========================================================================
    Part 2 — discovery/typography branch: tokens, reset, layout, masthead, type,
