@@ -711,6 +711,79 @@ td {
     color: var(--text-muted);
 }
 
+/* a track: number, title, time, and either a player or a link to listen */
+.track {
+    margin: 1.6rem 0;
+    padding: 0.85rem 1rem;
+    background: var(--bg-secondary);
+    border-left: 3px solid var(--signal);
+    border-radius: 0 6px 6px 0;
+    font-family: var(--font-sans);
+}
+
+.track__head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+}
+
+.track__number {
+    color: var(--signal);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.9rem;
+    letter-spacing: 0.06em;
+    min-width: 2.2rem;
+}
+
+.track__title {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.track__duration {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.track__audio {
+    width: 100%;
+    margin-top: 0.7rem;
+    height: 38px;
+}
+
+.track__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.7rem;
+    padding: 0.42rem 0.85rem;
+    border: 1px solid var(--signal);
+    border-radius: 999px;
+    color: var(--signal);
+    font-size: 0.85rem;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.track__link:hover,
+.track__link:focus-visible {
+    background: var(--signal);
+    color: var(--bg);
+}
+
+.track__glyph {
+    font-size: 0.7rem;
+}
+
+.track__note {
+    margin: 0.5rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.83rem;
+    text-align: left;
+}
+
 .callout {
     margin: 2rem 0;
     padding: 1rem 1.2rem;

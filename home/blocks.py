@@ -14,6 +14,33 @@ class QuoteBlock(blocks.StructBlock):
         template = "blocks/quote.html"
 
 
+class TrackBlock(blocks.StructBlock):
+    """One track of an album or EP.
+
+    given a direct audio URL it renders a real <audio> player; without one it
+    degrades to a link card, so a track is never a player that cannot play.
+    """
+
+    number = blocks.CharBlock(max_length=10, help_text="Roman numeral, e.g. II")
+    title = blocks.CharBlock()
+    duration = blocks.CharBlock(required=False, help_text="e.g. 4:51")
+    audio_url = blocks.URLBlock(
+        required=False,
+        help_text="Direct link to an audio file (mp3/ogg/m4a). Shows an inline player.",
+    )
+    listen_url = blocks.URLBlock(
+        required=False,
+        help_text="Where to listen when there is no audio file, e.g. the YouTube watch page.",
+    )
+    listen_label = blocks.CharBlock(required=False, default="Listen")
+    note = blocks.CharBlock(required=False, help_text="Optional line under the player")
+
+    class Meta:
+        icon = "media"
+        template = "blocks/track.html"
+        label = "Track"
+
+
 class BodyBlock(blocks.StreamBlock):
     heading = blocks.CharBlock(
         form_classname="title",
@@ -29,6 +56,7 @@ class BodyBlock(blocks.StreamBlock):
         features=["bold", "italic", "link", "ol", "ul"],
     )
     embed = EmbedBlock()
+    track = TrackBlock()
     code = blocks.CharBlock(
         label="Code",
         icon="code",

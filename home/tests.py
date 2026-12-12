@@ -12,6 +12,7 @@ from PIL import Image as PILImage
 from wagtail.images import get_image_model
 from wagtail.models import Page, Site
 
+from home.blocks import TrackBlock
 from home.models import BlogPage, HomePage, Series
 
 
@@ -356,3 +357,39 @@ class StructuredImageTests(SiteFixtureMixin, TestCase):
 
         html = self.client.get(page.url).content.decode()
         self.assertIn('class="figure--portrait"', html)
+
+
+class TrackBlockTests(TestCase):
+    """a track must never render a player it cannot play."""
+
+    def render(self, **kwargs):
+        block = TrackBlock()
+        return block.render(block.to_python(kwargs))
+
+    def test_audio_url_renders_a_player(self):
+        html = self.render(
+            number="I",
+            title="The First Spark",
+            duration="4:51",
+            audio_url="https://media.evillab.tech/first-spark.mp3",
+            listen_url="https://www.youtube.com/watch?v=rL60M3mvTDs",
+        )
+        self.assertIn("<audio", html)
+        self.assertIn("https://media.evillab.tech/first-spark.mp3", html)
+        self.assertIn("track--playable", html)
+
+    def test_without_audio_it_degrades_to_a_link(self):
+        html = self.render(
+            number="II",
+            title="Together Bound",
+            duration="5:27",
+            listen_url="https://www.youtube.com/watch?v=-X_XbPeAVVE",
+            listen_label="Listen on YouTube",
+        )
+        self.assertNotIn("<audio", html)
+        self.assertIn("https://www.youtube.com/watch?v=-X_XbPeAVVE", html)
+        self.assertIn("Listen on YouTube", html)
+
+    def test_duration_is_printed_when_known(self):
+        html = self.render(number="III", title="Feed the Beast", duration="4:20")
+        self.assertIn("4:20", html)
