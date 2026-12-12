@@ -185,6 +185,9 @@ pre code {
 }
 
 .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     background: none;
     border: 1px solid var(--border);
     color: var(--text);
@@ -935,11 +938,39 @@ pre code {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
 }
 
-.matrix-toggle__icon {
-    font-size: 0.85rem;
-    line-height: 1;
+.matrix-toggle:hover {
+    background: var(--bg-secondary);
+}
+
+/* icons are inline SVG, not glyphs: ☂ and ☀ default to emoji presentation on
+   phones and would arrive in colour, and CJK fallbacks are a lottery */
+.matrix-toggle__icon,
+.theme-toggle__icon {
+    display: block;
+    flex: none;
+}
+
+/* aria-pressed tracks "dark is on"; the glyph names the current theme, the same
+   way the visible label beside it does. light: sun. dark: moon. */
+.theme-toggle__icon--moon {
+    display: none;
+}
+
+.theme-toggle[aria-pressed="true"] .theme-toggle__icon--moon {
+    display: block;
+}
+
+.theme-toggle[aria-pressed="true"] .theme-toggle__icon--sun {
+    display: none;
 }
 
 .is-hidden {
@@ -977,8 +1008,22 @@ pre code {
     }
 
     .masthead {
+        /* one row: the word "theme" cost about what the umbrella costs, so the
+           pickers became glyphs and the nav stopped needing a second line */
         padding-top: 1.5rem;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+    }
+
+    .masthead__nav {
+        gap: 0.7rem;
+    }
+
+    .theme-toggle {
+        padding: 0.3rem 0.5rem;
+    }
+
+    .theme-toggle__label {
+        display: none;
     }
 }
 
