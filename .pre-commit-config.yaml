@@ -1,3 +1,12 @@
+# pre-commit.ci reads the ci: block from the top level of this file (not from a
+# repo entry). All three hooks below are `language: system` with `uv run`
+# entries, and the pre-commit.ci runner image has no `uv`, so every push
+# reported three failures that were never about the code. ci.yml enforces ruff
+# and migration drift for real, so the service skips these ids.
+ci:
+  autoupdate_schedule: weekly
+  skip: [ruff-check, ruff-format, django-migrations-check]
+
 repos:
   - repo: local
     hooks:
