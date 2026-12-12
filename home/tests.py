@@ -317,6 +317,21 @@ class StructuredImageTests(SiteFixtureMixin, TestCase):
         html = self.client.get(self.page.url).content.decode()
         self.assertNotIn("figure--portrait", html)
 
+    def test_image_without_a_description_shows_no_caption(self):
+        """the image's title is an upload label ("lead.png"), not prose; it
+        used to be printed under every picture."""
+        html = self.client.get(self.page.url).content.decode()
+        self.assertNotIn("<figcaption>", html)
+
+    def test_description_becomes_alt_text_and_caption(self):
+        description = "A phone home screen with only de-Googled apps."
+        self.image.description = description
+        self.image.save()
+
+        html = self.client.get(self.page.url).content.decode()
+        self.assertIn(f'alt="{description}"', html)
+        self.assertIn(f"<figcaption>{description}</figcaption>", html)
+
     def test_portrait_image_is_marked_for_the_height_cap(self):
         """A phone screenshot at 2:1 would otherwise span two viewports on
         desktop; the class lets the stylesheet cap its height."""

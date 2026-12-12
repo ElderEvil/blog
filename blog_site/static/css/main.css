@@ -570,6 +570,13 @@ td {
     margin: 2rem 0;
 }
 
+/* the figure already owns the vertical rhythm; letting .prose img keep its
+   1.9rem inside it put the caption 2.5rem away from the picture and doubled
+   the space the block occupied */
+.prose figure img {
+    margin: 0 auto;
+}
+
 /* a 2:1 phone screenshot displayed at the full measure fills an entire screen
    and buries the prose around it; cap its height once the measure is wide
    enough for that to happen. on mobile it keeps the full width, where
