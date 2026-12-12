@@ -1,0 +1,84 @@
+# Maintenance jobs for the SQLite-backed blog. Both write to the blog-data PVC:
+# it is ReadWriteOnce on a single-node cluster, so the running app pod and these
+# jobs sit on the same node, and SQLite serialises the writes between them.
+# Keep the image tag in step with k8s/deployment.yaml.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: blog-publish-scheduled
+  namespace: blog
+spec:
+  # Nothing else invokes Wagtail's scheduler, so a page with "go live at" set
+  # would never go live. This is what makes scheduled publishing real.
+  schedule: "0 6 * * *"
+  timeZone: Europe/Kiev
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: publish-scheduled
+              image: ghcr.io/elderevil/blog:v0.8.1
+              imagePullPolicy: IfNotPresent
+              workingDir: /app
+              command:
+                - /app/.venv/bin/python
+                - manage.py
+                - publish_scheduled_pages
+              envFrom:
+                - secretRef:
+                    name: blog-secrets
+              volumeMounts:
+                - name: data
+                  mountPath: /app/data
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: blog-data
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: blog-purge-revisions
+  namespace: blog
+spec:
+  # Revisions accumulate on every save and are never pruned: 1,341 of them
+  # across 16 pages at the time of writing, one page at rev 77. On a 10 Gi PVC
+  # that growth is a slow ceiling, and 90 days is far beyond any useful rollback.
+  schedule: "0 5 1 * *"
+  timeZone: Europe/Kiev
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: purge-revisions
+              image: ghcr.io/elderevil/blog:v0.8.1
+              imagePullPolicy: IfNotPresent
+              workingDir: /app
+              command:
+                - /app/.venv/bin/python
+                - manage.py
+                - purge_revisions
+                - --days
+                - "90"
+              envFrom:
+                - secretRef:
+                    name: blog-secrets
+              volumeMounts:
+                - name: data
+                  mountPath: /app/data
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: blog-data
