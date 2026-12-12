@@ -24,6 +24,9 @@
     let drops = [];
     let cell = 14;
     let lastDraw = 0;
+    // rows per frame at 60fps: whole rows keep the trail a stack of glyphs rather
+    // than a smear
+    const SPEED = 0.42;
 
     const narrow = () => window.innerWidth < 640;
 
@@ -42,7 +45,10 @@
         const count = Math.max(1, Math.floor(canvas.width / cell));
         // start spread over the visible height: a curtain that fills from the top
         // reads as a loading artefact, not as rain
-        drops = Array.from({ length: count }, () => Math.random() * (canvas.height / cell));
+        drops = Array.from({ length: count }, () => {
+            const y = Math.random() * (canvas.height / cell);
+            return { y, row: Math.floor(y) };
+        });
         ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
 
@@ -51,19 +57,33 @@
         // them: the layer is transparent, so a black fill would build a haze
         // across the whole viewport and swallow the red
         ctx.globalCompositeOperation = "destination-out";
-        ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.18, 0.06 * ratio)})`;
+        ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.3, 0.1 * ratio)})`;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.globalCompositeOperation = "source-over";
-        ctx.font = `${cell}px ui-monospace, monospace`;
+        // CJK-capable families first: katakana in a pure monospace stack tofus
+        ctx.font = `${cell}px "Noto Sans JP", "Hiragino Kaku Gothic ProN", ui-monospace, monospace`;
 
         for (let i = 0; i < drops.length; i++) {
-            const y = drops[i] * cell;
-            const alpha = Math.min(0.45, Math.max(0.08, (1 - y / canvas.height) * 0.45));
-            ctx.fillStyle = `rgba(176, 34, 34, ${alpha})`;
-            ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * cell, y);
+            const drop = drops[i];
+            drop.y += SPEED * ratio;
+            const row = Math.floor(drop.y);
+            // paint a row once, when the drop enters it. Fractional y repainted the
+            // same cell several times per row and that overdraw is what greyed the
+            // glyphs: stacking low-alpha colour turns red into mud, never red.
+            if (row === drop.row) continue;
+            drop.row = row;
 
-            if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
-            drops[i] += 0.32 * ratio;
+            const gy = row * cell;
+            const depth = Math.max(0, 1 - gy / canvas.height);
+            // the head is drawn near-opaque and lighter; contrast comes from the
+            // glyph being red instead of grey, not from the layer getting bigger
+            ctx.fillStyle = `rgba(255, 74, 74, ${0.8 + 0.2 * depth})`;
+            ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * cell, gy);
+
+            if (gy > canvas.height && Math.random() > 0.97) {
+                drop.y = 0;
+                drop.row = -1;
+            }
         }
     }
 
