@@ -20,6 +20,7 @@ class BlogPageSerializer(serializers.Serializer):
 
 class BlogPageUpdateSerializer(serializers.Serializer):
     """All fields optional for PATCH updates."""
+
     title = serializers.CharField(max_length=255, required=False)
     slug = serializers.SlugField(max_length=255, required=False)
     date = serializers.DateField(required=False)
@@ -60,18 +61,20 @@ class BlogPageAPIViewSet(viewsets.ViewSet):
         except BlogPage.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        return Response({
-            "id": page.id,
-            "title": page.title,
-            "slug": page.slug,
-            "date": page.date.isoformat(),
-            "intro": page.intro,
-            "body": page.body.raw_data if hasattr(page.body, "raw_data") else [],
-            "url": page.url,
-            "author": page.author,
-            "live": page.live,
-            "search_description": page.search_description,
-        })
+        return Response(
+            {
+                "id": page.id,
+                "title": page.title,
+                "slug": page.slug,
+                "date": page.date.isoformat(),
+                "intro": page.intro,
+                "body": page.body.raw_data if hasattr(page.body, "raw_data") else [],
+                "url": page.url,
+                "author": page.author,
+                "live": page.live,
+                "search_description": page.search_description,
+            }
+        )
 
     def create(self, request):
         serializer = BlogPageSerializer(data=request.data)
@@ -143,9 +146,11 @@ class BlogPageAPIViewSet(viewsets.ViewSet):
 
         page.save_revision().publish()
 
-        return Response({
-            "id": page.id,
-            "title": page.title,
-            "slug": page.slug,
-            "url": page.url,
-        })
+        return Response(
+            {
+                "id": page.id,
+                "title": page.title,
+                "slug": page.slug,
+                "url": page.url,
+            }
+        )

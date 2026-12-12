@@ -47,7 +47,6 @@ def reverse_code_blocks(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("home", "0004_alter_blogpage_body"),
     ]

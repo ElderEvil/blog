@@ -4,15 +4,18 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('home', '0001_initial'),
+        ("home", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='blogpage',
-            name='author',
-            field=models.CharField(choices=[('Elder.Evil', 'Elder.Evil'), ('Nyx', 'Nyx')], default='Elder.Evil', max_length=20),
+            model_name="blogpage",
+            name="author",
+            field=models.CharField(
+                choices=[("Elder.Evil", "Elder.Evil"), ("Nyx", "Nyx")],
+                default="Elder.Evil",
+                max_length=20,
+            ),
         ),
     ]
