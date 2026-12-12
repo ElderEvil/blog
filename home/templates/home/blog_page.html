@@ -1,23 +1,33 @@
 {% extends "base.html" %}
-{% load wagtailcore_tags wagtailimages_tags %}
+{% load wagtailcore_tags %}
 
 {% block body_class %}template-blogpage{% endblock %}
+{% block og_type %}article{% endblock %}
+
+{% block extra_head %}
+    {{ page.json_ld|json_script:"post-structured-data" }}
+{% endblock %}
 
 {% block content %}
-    <article>
-        <h1>{{ page.title }}</h1>
-        <div class="meta">
-            <time>{{ page.date }}</time>
-            <span class="author">by {{ page.author }}</span>
-        </div>
-        <p class="intro">{{ page.intro }}</p>
+    <article class="article">
+        <header class="article__header">
+            <h1>{{ page.title }}</h1>
+            <div class="meta">
+                <time datetime="{{ page.date|date:'Y-m-d' }}">{{ page.date|date:"j F Y" }}</time>
+                <span class="meta__sep">·</span>
+                <span class="meta__author">{{ page.author }}</span>
+                <span class="meta__sep">·</span>
+                <span>{{ page.reading_time }} min</span>
+            </div>
+            {% if page.intro %}<p class="lede">{{ page.intro }}</p>{% endif %}
+        </header>
 
-        <div class="body">
+        <div class="prose">
             {% for block in page.body %}
                 {% include_block block %}
             {% endfor %}
         </div>
     </article>
 
-    <p><a href="{{ page.get_parent.url }}">← Back to blog</a></p>
+    <p><a href="{{ page.get_parent.url }}">← All posts</a></p>
 {% endblock %}

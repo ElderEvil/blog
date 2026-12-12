@@ -5,6 +5,10 @@ metadata:
   namespace: blog
 spec:
   replicas: 1
+  # SQLite on a ReadWriteOnce volume: two pods must never write the same file,
+  # so replace rather than roll in parallel.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: blog
@@ -13,18 +17,47 @@ spec:
       labels:
         app: blog
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
       containers:
         - name: blog
-          image: elerevil/blog:0.5.0
+          # The deploy workflow owns this tag: it sets the image to the released
+          # registry tag and flips the pull policy to Always.
+          image: localhost/elerevil/blog:0.7.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
+              name: http
           envFrom:
             - secretRef:
                 name: blog-secrets
           volumeMounts:
             - name: data
               mountPath: /app/data
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 768Mi
       volumes:
         - name: data
           persistentVolumeClaim:

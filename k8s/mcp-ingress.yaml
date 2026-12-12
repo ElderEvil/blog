@@ -1,0 +1,38 @@
+# The MCP endpoint can create and publish content, so it must not face the open
+# internet. Traefik only lets tailnet and cluster traffic reach /mcp/.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: blog-mcp-allowlist
+  namespace: blog
+spec:
+  ipAllowList:
+    sourceRange:
+      - 100.64.0.0/10   # tailnet (Hermes runs here)
+      - 10.42.0.0/16    # cluster pods
+      - 127.0.0.1/32
+---
+# A longer PathPrefix wins over the "/" router on the main Ingress, so /mcp/
+# gets the allowlist while the rest of the site stays public.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blog-mcp
+  namespace: blog
+  annotations:
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: "letsencrypt"
+    traefik.ingress.kubernetes.io/router.middlewares: "blog-blog-mcp-allowlist@kubernetescrd"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: blog.evillab.tech
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: blog
+                port:
+                  number: 80

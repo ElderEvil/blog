@@ -1,0 +1,126 @@
+name: Deploy to Hetzner k3s
+
+# Deliberately manual, like fallout: an image existing is not a decision to ship it.
+# The runner never builds anything; it pulls a tag that the build workflow published
+# and points the deployment at it over SSH.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Release tag to deploy (e.g. v0.8.0). `latest` is rejected.'
+        required: true
+      run_migrations:
+        description: 'Run manage.py migrate after the rollout (takes a DB backup first)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-blog
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.image_tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NAMESPACE: blog
+      DEPLOYMENT: blog
+      CONTAINER: blog
+      SITE_URL: https://blog.evillab.tech
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate the tag
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$IMAGE_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::image_tag must be a full vX.Y.Z tag; 'latest' is not deployable"
+            exit 1
+          fi
+
+      - name: Configure SSH access
+        uses: ./.github/actions/hetzner-ssh
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          user: ${{ secrets.HETZNER_USER }}
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: The image must exist before anything is touched
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+        run: |
+          set -euo pipefail
+          if docker buildx imagetools inspect "$DOCKER_USERNAME/blog:$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "✅ $DOCKER_USERNAME/blog:$IMAGE_TAG exists in the registry"
+          else
+            echo "::error::$DOCKER_USERNAME/blog:$IMAGE_TAG was never published by the build workflow; refusing to deploy"
+            exit 1
+          fi
+
+      - name: Record the image being replaced
+        run: |
+          set -euo pipefail
+          PREVIOUS=$(ssh hetzner-prod "kubectl -n $NAMESPACE get deployment $DEPLOYMENT -o jsonpath='{.spec.template.spec.containers[0].image}'")
+          echo "PREVIOUS_IMAGE=$PREVIOUS" >> "$GITHUB_ENV"
+          echo "Currently running: $PREVIOUS"
+
+      - name: Optional database backup before migrating
+        if: ${{ inputs.run_migrations }}
+        run: |
+          set -euo pipefail
+          JOB="blog-db-backup-pre-$(date +%s)"
+          ssh hetzner-prod "kubectl -n $NAMESPACE create job --from=cronjob/blog-db-backup $JOB"
+          ssh hetzner-prod "kubectl -n $NAMESPACE wait --for=condition=complete job/$JOB --timeout=180s"
+
+      - name: Roll the deployment
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+        run: |
+          set -euo pipefail
+          ssh hetzner-prod "kubectl -n $NAMESPACE set image deployment/$DEPLOYMENT $CONTAINER=$DOCKER_USERNAME/blog:$IMAGE_TAG"
+          ssh hetzner-prod "kubectl -n $NAMESPACE patch deployment $DEPLOYMENT -p '{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"$CONTAINER\",\"imagePullPolicy\":\"Always\"}]}}}}'"
+          if ! ssh hetzner-prod "kubectl -n $NAMESPACE rollout status deployment/$DEPLOYMENT --timeout=180s"; then
+            echo "::error::rollout did not complete; rolling back to $PREVIOUS_IMAGE"
+            ssh hetzner-prod "kubectl -n $NAMESPACE set image deployment/$DEPLOYMENT $CONTAINER=$PREVIOUS_IMAGE" || true
+            exit 1
+          fi
+
+      - name: Migrations
+        if: ${{ inputs.run_migrations }}
+        run: ssh hetzner-prod "kubectl -n $NAMESPACE exec deploy/$DEPLOYMENT -- uv run manage.py migrate --noinput"
+
+      - name: Smoke test the public site
+        run: |
+          set -euo pipefail
+          for path in / /sitemap.xml /robots.txt /feed/; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors "$SITE_URL$path")
+            echo "$path -> $code"
+            if [ "$code" != "200" ]; then
+              echo "::error::$SITE_URL$path returned $code"
+              exit 1
+            fi
+          done
+          LIVE=$(curl -sS "$SITE_URL/admin/login/" -o /dev/null -w '%{http_code}')
+          echo "/admin/login/ -> $LIVE (200 expected)"
+
+      - name: Report what is running
+        run: |
+          ssh hetzner-prod "kubectl -n $NAMESPACE get deployment $DEPLOYMENT -o jsonpath='{.spec.template.spec.containers[0].image}'" | tee /tmp/live-image
+          echo
+          echo "Rollback image, if ever needed: $PREVIOUS_IMAGE"

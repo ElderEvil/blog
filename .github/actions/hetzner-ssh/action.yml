@@ -1,0 +1,63 @@
+name: Configure Hetzner SSH
+description: >-
+  Install the deploy key, trust the host, and define the `hetzner-prod` SSH alias
+  so later steps can run `ssh hetzner-prod ...` without repeating connection options.
+
+inputs:
+  host:
+    description: Production host name or address.
+    required: true
+  user:
+    description: SSH user on the production host.
+    required: true
+  key:
+    description: Private deploy key.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install key and SSH alias
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.host }}
+        DEPLOY_KEY: ${{ inputs.key }}
+        DEPLOY_USER: ${{ inputs.user }}
+      run: |
+        set -euo pipefail
+        install -d -m 700 "$HOME/.ssh"
+        printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/hetzner_key"
+        chmod 600 "$HOME/.ssh/hetzner_key"
+        ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+        cat >> "$HOME/.ssh/config" <<EOF
+        Host hetzner-prod
+          HostName $DEPLOY_HOST
+          User $DEPLOY_USER
+          IdentityFile ~/.ssh/hetzner_key
+          IdentitiesOnly yes
+          BatchMode yes
+          ConnectTimeout 20
+          ServerAliveInterval 15
+          ServerAliveCountMax 3
+        EOF
+
+    # A runner that cannot reach the host otherwise fails inside a later step with a raw
+    # `ssh: connect ... timed out`, which says nothing about the cause. The host is redacted
+    # from output: this repository's Actions logs are public.
+    - name: Probe SSH connectivity
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.host }}
+      run: |
+        set -uo pipefail
+        echo "Host fingerprint: sha256:$(printf '%s' "$DEPLOY_HOST" | sha256sum | cut -c1-12)"
+        if getent hosts "$DEPLOY_HOST" >/dev/null 2>&1; then echo "DNS: resolves"; else echo "DNS: does NOT resolve"; fi
+        for attempt in 1 2 3; do
+          if ssh hetzner-prod 'echo ssh-reachable'; then
+            exit 0
+          fi
+          echo "Attempt $attempt/3 failed; retrying in 10s"
+          sleep 10
+        done
+        echo "::error::GitHub runners cannot reach the production host over SSH. Check the Hetzner Cloud Firewall and fail2ban (its sshd jail bans shared CI addresses at maxretry=3)."
+        exit 1
