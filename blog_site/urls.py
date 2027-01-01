@@ -2,6 +2,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from django.views.decorators.csp import csp_override
 from django.views.generic.base import RedirectView
 from rest_framework.routers import DefaultRouter
 from wagtail import urls as wagtail_urls
@@ -12,6 +13,7 @@ from wagtail.api.v3.urls import api as api_v3
 from wagtail.contrib.sitemaps.views import sitemap
 from wagtail.documents import urls as wagtaildocs_urls
 from wagtail.images.api.v2.views import ImagesAPIViewSet
+from wagtail.utils.urlpatterns import decorate_urlpatterns
 
 from home.api import BlogPageAPIViewSet
 from home.feeds import LatestPostsFeed
@@ -27,6 +29,14 @@ wagtail_api_router.register_endpoint("images", ImagesAPIViewSet)
 # DRF router for write endpoints (blog CRUD)
 drf_router = DefaultRouter()
 drf_router.register(r"blog", BlogPageAPIViewSet, basename="blog")
+
+decorate_urlpatterns(wagtailadmin_urls.urlpatterns, csp_override(settings.WAGTAIL_CSP))
+
+# Keep Ninja's WAGTAILAPI_DOCS_ENABLED gate and the JSON schema policy intact.
+v3_urls = api_v3.urls
+for pattern in v3_urls[0]:
+    if getattr(pattern, "name", None) == "openapi-view":
+        pattern.callback = csp_override(settings.DOCS_CSP)(pattern.callback)
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
@@ -47,7 +57,7 @@ urlpatterns = [
     ),
     # v3 is the canonical write API. wagtail-mcp assumes this exact prefix, which is
     # why the published-at /api/v3-preview/ path is now a redirect rather than a mount.
-    path("api/v3/", api_v3.urls),
+    path("api/v3/", v3_urls),
     path(
         "api/v3-preview/<path:rest>",
         RedirectView.as_view(url="/api/v3/%(rest)s", permanent=False),

@@ -1,0 +1,4 @@
+{# A cached video embed includes this inline style. Keep its layout in main.css. #}
+<div class="post-embed">
+    {{ embed.html|cut:' style="display:block;width:100%;height:auto"'|safe }}
+</div>

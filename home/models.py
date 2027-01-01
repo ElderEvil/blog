@@ -1,10 +1,12 @@
 import re
 import time
 
+from django.conf import settings
 from django.db import DatabaseError, models
 from django.db.models import F
 from django.utils.html import strip_tags
 from django.utils.text import slugify
+from django.views.decorators.csp import csp_override
 from wagtail.admin.panels import FieldPanel
 from wagtail.api import APIField
 from wagtail.fields import RichTextField, StreamField
@@ -42,7 +44,15 @@ class Series(models.Model):
         return self.name
 
 
-class HomePage(Page):
+class PreviewPolicyMixin:
+    # Wagtail runs preview through a second middleware chain. The outer admin
+    # response already has a CSP header by the time its decorator runs.
+    @csp_override(settings.PREVIEW_CSP)
+    def serve_preview(self, request, mode_name):
+        return super().serve_preview(request, mode_name)
+
+
+class HomePage(PreviewPolicyMixin, Page):
     intro = RichTextField(blank=True, features=["bold", "italic", "link"])
 
     content_panels = Page.content_panels + [FieldPanel("intro")]
@@ -60,7 +70,7 @@ class HomePage(Page):
         return context
 
 
-class BlogIndexPage(Page):
+class BlogIndexPage(PreviewPolicyMixin, Page):
     intro = RichTextField(blank=True, features=["bold", "italic", "link"])
 
     content_panels = Page.content_panels + [FieldPanel("intro")]
@@ -77,7 +87,7 @@ class BlogIndexPage(Page):
         return context
 
 
-class BlogPage(Page):
+class BlogPage(PreviewPolicyMixin, Page):
     AUTHOR_CHOICES = [
         ("Elder.Evil", "Elder.Evil"),
         ("Nyx", "Nyx"),

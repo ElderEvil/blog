@@ -1092,3 +1092,9 @@ article .meta {
 
 /* Master's body cap (720px) is intentionally superseded: .wrap owns the 68ch
    measure, and a body cap there would clip it on wide viewports. */
+
+.post-embed video {
+    display: block;
+    width: 100%;
+    height: auto;
+}
