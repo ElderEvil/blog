@@ -2,6 +2,8 @@ import os
 import sys
 from pathlib import Path
 
+from django.utils.csp import CSP
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "insecure-dev-key-change-me")
@@ -16,6 +18,7 @@ CSRF_TRUSTED_ORIGINS = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "http://loc
 
 INSTALLED_APPS = [
     "blog_site",
+    "ninja",  # Serve Swagger from the installed package instead of its CDN template.
     "home",
     "search",
     "wagtail.contrib.forms",
@@ -51,6 +54,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.middleware.gzip.GZipMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -73,6 +77,7 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.debug",
+                "django.template.context_processors.csp",
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
@@ -169,3 +174,42 @@ REST_FRAMEWORK = {
 # Wagtail API
 WAGTAILAPI_BASE_URL = WAGTAILADMIN_BASE_URL
 WAGTAILAPI_LIMIT_MAX = 100
+
+# Traefik owns HSTS, nosniff and Referrer-Policy.
+SECURE_CONTENT_TYPE_NOSNIFF = False
+SECURE_REFERRER_POLICY = None
+
+CSP_BASE = {
+    "default-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+
+# Django omits the lazy nonce unless a template actually renders csp_nonce.
+SECURE_CSP = {
+    **CSP_BASE,
+    "script-src": [CSP.SELF, "https://analytics.evillab.tech/umami.js", CSP.NONCE],
+    "connect-src": [CSP.SELF, "https://analytics.evillab.tech/api/collect"],
+    "img-src": [CSP.SELF, MEDIA_URL],
+    "media-src": [CSP.SELF, MEDIA_URL],
+}
+
+# Swagger uses embedded SVG icons when an operation is expanded.
+DOCS_CSP = {**CSP_BASE, "img-src": [CSP.SELF, "data:"]}
+
+PREVIEW_CSP = {**SECURE_CSP, "frame-ancestors": [CSP.SELF]}
+
+WAGTAIL_GRAVATAR_PROVIDER_URL = "https://www.gravatar.com/avatar"
+
+WAGTAIL_CSP = {
+    **CSP_BASE,
+    "frame-ancestors": [CSP.SELF],
+    "img-src": [*SECURE_CSP["img-src"], "data:", "https://www.gravatar.com/avatar/"],
+    # Wagtail emits chooser initializers and inserts styles at runtime.
+    # Keep inline event handlers and style attributes blocked.
+    "script-src-elem": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "style-src-elem": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "connect-src": [CSP.SELF, "https://releases.wagtail.org/latest.txt"],
+}
