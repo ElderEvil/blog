@@ -1,5 +1,4 @@
-# Nightly SQLite snapshot to RustFS. This lived in the cluster but in no manifest,
-# so the backup existed only as cluster state. Captured here as the source of truth.
+# Nightly checked SQLite snapshot. See docs/private-backups.md before applying.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -7,112 +6,69 @@ metadata:
   namespace: blog
 data:
   backup.py: |
-    #!/usr/bin/env python3
-    """Copy db.sqlite3 to the S3 bucket with SigV4, twice: timestamped + latest."""
-    import hashlib
-    import hmac
+    """Send one checked SQLite snapshot to two private RustFS objects."""
     import os
-    import shutil
-    import sys
-    import urllib.error
-    import urllib.parse
-    import urllib.request
-    from datetime import datetime, timezone
+    import sqlite3
+    from contextlib import closing
+    from datetime import UTC, datetime
+    from http.client import HTTPSConnection
     from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from urllib.parse import urlsplit
+
+    import boto3
+    from botocore.config import Config
 
     DB_PATH = Path("/app/data/db.sqlite3")
-    BACKUP_DIR = Path("/tmp/blog-backup")
-    S3_ENDPOINT = os.environ["AWS_S3_ENDPOINT_URL"].rstrip("/")
-    S3_BUCKET = os.environ["AWS_STORAGE_BUCKET_NAME"]
-    S3_KEY = os.environ["AWS_ACCESS_KEY_ID"]
-    S3_SECRET = os.environ["AWS_SECRET_ACCESS_KEY"]
-    S3_PREFIX = "db-backup"
+    ENDPOINT = os.environ["AWS_S3_ENDPOINT_URL"].rstrip("/")
+    BUCKET = os.environ["BACKUP_BUCKET"]
+    HOST = urlsplit(ENDPOINT).netloc
+    if not HOST or ENDPOINT != f"https://{HOST}":
+        raise ValueError("Expected an HTTPS RustFS origin")
 
 
-    def _sha256(msg):
-        return hashlib.sha256(msg.encode()).hexdigest()
+    def snapshot():
+        if not DB_PATH.stat().st_size:
+            raise RuntimeError("Empty source database")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / DB_PATH.name
+            with (
+                closing(sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)) as live,
+                closing(sqlite3.connect(path)) as copy,
+            ):
+                live.backup(copy)
+                if copy.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                    raise RuntimeError("Snapshot failed SQLite integrity check")
+            return path.read_bytes()
 
 
-    def _hmac(key, msg):
-        return hmac.new(key, msg.encode(), hashlib.sha256).digest()
-
-
-    def _signing_key(key, date_stamp, region="auto"):
-        k = _hmac(f"AWS4{key}".encode(), date_stamp)
-        for part in (region, "s3", "aws4_request"):
-            k = _hmac(k, part)
-        return k
-
-
-    def s3_put(obj_path, data):
-        now = datetime.now(timezone.utc)
-        amz_date = now.strftime("%Y%m%dT%H%M%SZ")
-        date_stamp = now.strftime("%Y%m%d")
-        payload_hash = hashlib.sha256(data).hexdigest()
-        algo = "AWS4-HMAC-SHA256"
-        region = "auto"
-        scope = f"{date_stamp}/{region}/s3/aws4_request"
-        host = urllib.parse.urlparse(S3_ENDPOINT).netloc
-
-        canonical_uri = f"/{S3_BUCKET}{obj_path}"
-        canonical_headers = (
-            f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n"
-        )
-        signed_headers = "host;x-amz-content-sha256;x-amz-date"
-        canonical_request = (
-            f"PUT\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
-        )
-        string_to_sign = f"{algo}\n{amz_date}\n{scope}\n{_sha256(canonical_request)}"
-        signature = hmac.new(
-            _signing_key(S3_SECRET, date_stamp, region),
-            string_to_sign.encode(),
-            hashlib.sha256,
-        ).hexdigest()
-
-        request = urllib.request.Request(
-            f"{S3_ENDPOINT}/{S3_BUCKET}{obj_path}", data=data, method="PUT"
-        )
-        request.add_header(
-            "Authorization",
-            f"{algo} Credential={S3_KEY}/{scope}, "
-            f"SignedHeaders={signed_headers}, Signature={signature}",
-        )
-        request.add_header("x-amz-content-sha256", payload_hash)
-        request.add_header("x-amz-date", amz_date)
-
-        try:
-            urllib.request.urlopen(request, timeout=60)
-            return True
-        except urllib.error.HTTPError as exc:
-            print(f"  HTTP {exc.code}: {exc.read().decode()[:200]}", file=sys.stderr)
-            return False
+    def check_private(key):
+        # Fresh unsigned GET, no cookies, no redirects. Never consume a public body.
+        with closing(HTTPSConnection(HOST, timeout=30)) as connection:
+            connection.request("GET", f"/{BUCKET}/{key}")
+            status = connection.getresponse().status
+        if 200 <= status < 300:
+            raise RuntimeError("SECURITY: backup is publicly readable")
+        if status != 403:
+            raise RuntimeError(f"Cannot confirm backup privacy: anonymous GET returned {status}")
 
 
     def main():
-        print("=== Blog SQLite Backup ===")
-        if not DB_PATH.exists():
-            print(f"ERROR: database not found at {DB_PATH}", file=sys.stderr)
-            sys.exit(1)
-
-        print(f"Source: {DB_PATH} ({DB_PATH.stat().st_size / 1024:.1f} KB)")
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-
-        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-        backup_file = BACKUP_DIR / f"blog-db-{stamp}.sqlite3"
-        shutil.copy2(DB_PATH, backup_file)
-        print(f"Backup: {backup_file.name} ({backup_file.stat().st_size / 1024:.1f} KB)")
-
-        data = backup_file.read_bytes()
-        for key in (f"{S3_PREFIX}/{backup_file.name}", f"{S3_PREFIX}/blog-db-latest.sqlite3"):
-            if s3_put(f"/{key}", data):
-                print(f"  s3://{S3_BUCKET}/{key} - OK")
-            else:
-                sys.exit(1)
-
-        for leftover in BACKUP_DIR.iterdir():
-            leftover.unlink()
-        BACKUP_DIR.rmdir()
-        print("=== Done ===")
+        data = snapshot()
+        s3 = boto3.client(
+            "s3",
+            endpoint_url=ENDPOINT,
+            aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+            aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+            region_name="auto",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        for suffix in (stamp, "latest"):
+            key = f"db-backup/blog-db-{suffix}.sqlite3"
+            s3.put_object(Bucket=BUCKET, Key=key, Body=data)
+            check_private(key)
+        print("SQLite integrity OK; both uploads complete and anonymous reads forbidden")
 
 
     if __name__ == "__main__":
@@ -126,22 +82,30 @@ metadata:
 spec:
   schedule: "0 4 * * *"
   timeZone: Europe/Helsinki
-  concurrencyPolicy: Allow
+  concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 1
   jobTemplate:
     spec:
+      # Do not repeat a potentially public upload after a failed privacy probe.
+      backoffLimit: 0
       template:
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
           containers:
             - name: backup
-              image: ghcr.io/elderevil/blog:0.8.0
+              image: ghcr.io/elderevil/blog:v0.10.1
               imagePullPolicy: IfNotPresent
-              command: ["python3", "/opt/backup.py"]
+              command: ["/app/.venv/bin/python", "/opt/backup.py"]
+              env:
+                - name: BACKUP_BUCKET
+                  value: blog-backups
+                - name: AWS_S3_ENDPOINT_URL
+                  value: https://s3-api.evillab.tech
               envFrom:
                 - secretRef:
-                    name: blog-secrets
+                    name: blog-backup-s3
               volumeMounts:
                 - name: data
                   mountPath: /app/data

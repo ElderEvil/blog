@@ -104,7 +104,7 @@ The k8s setup expects:
 - **Traefik** as the ingress controller (default in k3s)
 - **cert-manager** with a `letsencrypt-prod` ClusterIssuer for TLS
 - A **PersistentVolumeClaim** `blog-data` (10Gi) for SQLite and media files
-- A **nightly backup** (`k8s/cronjob-backup.yaml`) copying the SQLite file to RustFS
+- A [nightly SQLite backup](docs/private-backups.md) to a private RustFS bucket
 
 ## Discovery and machine readers
 
