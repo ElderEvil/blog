@@ -108,8 +108,9 @@ spec:
                     name: blog-backup-s3
               volumeMounts:
                 - name: data
+                  # Writable on purpose: SQLite cannot open a WAL database on a read-only
+                  # mount unless the web app already holds it open. The script opens it mode=ro.
                   mountPath: /app/data
-                  readOnly: true
                 - name: script
                   mountPath: /opt/backup.py
                   subPath: backup.py
@@ -117,7 +118,6 @@ spec:
             - name: data
               persistentVolumeClaim:
                 claimName: blog-data
-                readOnly: true
             - name: script
               configMap:
                 name: blog-backup-script

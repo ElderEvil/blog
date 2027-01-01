@@ -83,3 +83,8 @@ def test_failed_integrity_check_prevents_upload(backup, monkeypatch):
     with pytest.raises(RuntimeError, match="integrity"):
         backup.main()
     client.put_object.assert_not_called()
+
+
+def test_data_mount_is_writable_for_wal():
+    job = Path("k8s/cronjob-backup.yaml").read_text().split("\n---")[1]
+    assert "readOnly" not in job

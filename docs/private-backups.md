@@ -10,9 +10,9 @@ Save the live CronJob and script ConfigMap privately for rollback.
    policy to [public media only](../k8s/blog-media-policy.json) and check for other
    public grants. Confirm anonymous media reads work and old backups return 403.
 2. Create a dedicated RustFS user with only [the writer identity policy](../k8s/blog-backup-writer.json).
-   No inherited permissions, list, read or delete. Restrict the web identity to media
-   prefixes, removing any broad grants, including access to old snapshots. Rotate
-   shared credentials and review secrets exposed in historical databases. Verify
+   No inherited permissions, list, read or delete. Give the web app its own user with
+   only [the media policy](../k8s/blog-media-app.json). It needs `s3:ListBucket` on the
+   whole bucket: without it a missing file returns 403 instead of 404 and uploads fail. Verify
    both identities' effective permissions using disposable objects. Public media
    remains anonymously readable by anyone.
 3. Create the `blog-backup-s3` Secret in namespace `blog` through the secret manager
@@ -33,7 +33,7 @@ Save the live CronJob and script ConfigMap privately for rollback.
    (cd verified && sha256sum --quiet -c ../checksums)
    ```
 
-   Reconcile the source inventory (228 objects at planning time) and destination
+   Reconcile the source inventory and destination
    before resuming writes. Stop on any mismatch. Protect and clean up local copies
    and revoke migration access. Retain all remote originals pending separate approval.
 5. Apply only the backup manifest and run one Job. The JSON policies belong in
@@ -49,8 +49,8 @@ Save the live CronJob and script ConfigMap privately for rollback.
 
    Confirm both new writes and anonymous 403s. Investigate any other result before
    deployment. On public access, suspend the job, block public reads immediately
-   and investigate exposure. The read-only mount needs readable WAL and shared-memory
-   sidecars when WAL is active. Never bypass WAL with SQLite immutable mode.
+   and investigate exposure. The data mount is writable because SQLite cannot
+   open a closed WAL database on a read-only mount. Never use SQLite immutable mode.
 6. With a separate restore identity, download both new objects into isolation.
    Compare SHA-256 hashes, run `sqlite3 -readonly "$RESTORED_DB" 'PRAGMA integrity_check;'`
    (expect `ok`), and check recent posts in a disposable offline blog instance.
